@@ -641,6 +641,22 @@ fn neighbour(
         .expect("a neighbour with planets")
 }
 
+/// A planet to fly to: an airless one if there is any, else the outermost.
+/// A hot, extended column can leave no safe standoff, which is refused by design.
+fn destination(system: &space_shared::StarSystem) -> &str {
+    system
+        .planets
+        .iter()
+        .find(|p| {
+            p.environment
+                .as_ref()
+                .is_some_and(|e| e.atmosphere.is_none())
+        })
+        .or(system.planets.last())
+        .map(|p| p.id.as_str())
+        .expect("a planet")
+}
+
 /// A ship at rest in `star`'s system, `position` from its centre.
 fn in_system(star: &CellStar, position: [f64; 3]) -> Voyage {
     let mut craft = Craft::new(
@@ -784,6 +800,7 @@ fn a_charted_list_page_is_flown_to_from_galactic_space() {
                 .as_ref()
                 .is_some_and(|e| e.atmosphere.is_none())
         })
+        .or_else(|| list.on_page(page).last())
         .unwrap()
         .id
         .clone();
@@ -854,7 +871,7 @@ fn leaving_from_behind_a_planet_for_another_system_climbs_round_it() {
     voyage.craft.orientation =
         DQuat::from_rotation_arc(-DVec3::Z, away.any_orthonormal_vector()).to_array();
     voyage
-        .order(0, warp_to(&system.planets[0].id, false, Some(30.0)))
+        .order(0, warp_to(destination(&system), false, Some(30.0)))
         .unwrap();
     let mut library = Library::default();
     library.step(&mut voyage);
@@ -890,7 +907,7 @@ fn waiting_for_a_destination_never_changes_the_route() {
     let (_, system) = neighbour(&star);
     let mut prompt = in_system(&star, [AU, 0.0, 0.0]);
     prompt
-        .order(0, warp_to(&system.planets[0].id, false, Some(20.0)))
+        .order(0, warp_to(destination(&system), false, Some(20.0)))
         .unwrap();
     let mut slow = prompt.clone();
     let mut library = Library::default();
@@ -956,7 +973,17 @@ fn a_whole_system_is_matched_on_arrival_wherever_the_ship_drops_out() {
         .unwrap();
     let relative =
         DVec3::from_array(voyage.craft.state().velocity) - DVec3::from_array(root.state.velocity);
-    assert!(relative.length() < 1.0, "{relative}");
+    // One step has passed since, so it has fallen that long towards the star:
+    // more where close-in planets bring the standoff near.
+    let fall = voyage
+        .field
+        .bodies(voyage.craft.seconds())
+        .iter()
+        .find(|body| body.id == candidate.id)
+        .map_or(0.0, |star| {
+            star.gm / DVec3::from_array(voyage.craft.state().position).length_squared()
+        });
+    assert!(relative.length() < 1.0 + 0.1 * fall, "{relative}");
 }
 
 mod ships;

@@ -2856,9 +2856,9 @@ The deterministic calibration census and its limits are recorded below.
 `generation/materials.rs` isolates tunable population heuristics. These are not
 observationally fitted disc-accretion models. For proposed formation distance
 `x=a/snow`, ice availability is `I=x⁴/(1+x⁴)` and feeding factor is
-`(1+2I)/(1+(x/5)²)`. Draw a log-uniform heavy mass from 0.0022–12 Earth masses
-times feeding, with a 0.0022 minimum. A compact retry multiplies feeding by 0.01
-before that minimum. Water is `I × uniform(0.05,0.6)` of heavy mass; secondary
+`(1+2I)/(1+(x/5)²)`. Heavy mass is the disc's typical core mass times feeding
+times a log-uniform 0.4–2.5, capped by the solids the disc has left (see
+[the disc](#the-disc)). Water is `I × uniform(0.05,0.6)` of heavy mass; secondary
 molecules together take a log-uniform 1e-7–0.003 share. The remainder is metal
 and silicate, with metal taking 15–70% of rock. Secondary material is 98% split
 between CO₂ and N₂ (5–90% CO₂ share), 1% CH₄ and 1% Ar. No free O₂ is drawn.
@@ -2866,6 +2866,33 @@ between CO₂ and N₂ (5–90% CO₂ share), 1% CH₄ and 1% Ar. No free O₂ i
 Heavy material starts in interior (rock/metal) or unresolved condensed volatiles
 (water/secondary molecules). This is an initial accounting allocation, not a
 solved phase state.
+
+### The disc
+
+Each host (a star or close pair) draws one disc from its own `{host}:disc`
+seed (`materials::Disc`). Everything its planets share comes from it, so
+neighbours resemble each other and the planet count is an outcome.
+
+| Quantity | Draw |
+| --- | --- |
+| Metallicity [Fe/H] | Normal about the birth component's mean, minus 0.03 dex per Gyr of age beyond 4.5: nucleus and nuclear disc +0.15 ± 0.3, arms +0.05 ± 0.15, thin disc 0 ± 0.2, bulge 0 ± 0.4, thick disc −0.6 ± 0.3, halo −1.5 ± 0.5. Clamped to −2.5…+0.5 |
+| Solids | `30 M⊕ × min(M_host, 2) × 10^([Fe/H] + 0.4 N)`, `N` standard normal |
+| Typical core | Solids × log-uniform 0.03–0.4: many small planets or a few large |
+| Spacing | Typical ratio of neighbouring orbits, log-uniform 1.25–2.8, with ±17% per pair |
+| Extent | Snow line × log-uniform 4–60 |
+| Lifetime | Log-uniform 1–10 Myr (gas accretion) |
+
+Planets are proposed outward. Each takes its heavy mass from the solids left;
+placement stops when under a Pluto mass (0.0022 Earth masses) remains or would
+be drawn, when the next orbit lies beyond the disc's extent, the companion
+limit or 1,000 AU, or at 14 planets. Hill spacing can still push an orbit
+outward from where it was proposed. Systems with spacing under 1.45 are
+dynamically cold (low eccentricity and inclination) and half of them are
+resonant chains.
+
+Not modelled: migration, pebble or planetesimal accretion as processes, disc
+gaps, and any link from metallicity to the planets' own metal share (a later
+step). The metallicity is not yet stored on the star or shown in the inspector.
 
 **Gas accretion.** A core gathers gas only as fast as its envelope can cool, so
 the gas/heavy mass ratio follows a cooling-limited law (`materials::gas_ratio`):
@@ -2905,7 +2932,7 @@ mass exceeds 0.4% of current host mass. The recomputed sum is the source budget.
 The formation mass sets conservative Hill spacing. Two algebraic inequality
 solutions replace unbounded outward stepping; the host-mass cap keeps both
 denominators positive. Resonances and companion bounds still constrain final
-placement, and the 1,000 AU compact retry remains. The proposed formation location
+placement, and nothing is placed beyond 1,000 AU. The proposed formation location
 is retained even when spacing moves the final orbit outward. Evolved hosts keep
 their existing progenitor snow/inner scales rather than using present luminosity.
 

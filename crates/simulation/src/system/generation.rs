@@ -1,8 +1,9 @@
 //! Procedural planetary systems: one per star, generated as a whole so every
 //! planet's mass, size and orbit is consistent with its neighbours.
 //!
-//! - Planet counts vary from `MIN_PLANETS` to `MAX_PLANETS` per star or close
-//!   pair, fewer where a companion's pull cuts the system short (`multiple`).
+//! - Each star or close pair has a disc with a budget of solids. Planets are
+//!   placed until it, the disc's extent or the stable room runs out, up to
+//!   `MAX_PLANETS`, fewer where a companion's pull cuts the system short.
 //! - Material inventories follow continuous formation-location priors.
 //! - Retained mass and composition determine reference radii, then descriptions.
 //! - Neighbours are spaced by mutual Hill radii and never cross orbits, the
@@ -11,16 +12,17 @@
 //!   conjunctions away from the outer planet's periapsis, as for Neptune and Pluto.
 
 use crate::galaxy::Component;
+use crate::period_seconds;
 use crate::seed::Rng;
 use crate::star::multiple::{Bodies, assemble};
 use crate::star::{Formation, census, galactic};
-use crate::{period_seconds, stable_hash};
-use space_shared::{MAX_PLANETS, MIN_PLANETS, Orbit, PlanetPhysical, PlanetResult, Spin};
+use space_shared::{MAX_PLANETS, Orbit, PlanetPhysical, PlanetResult, Spin};
 use std::f64::consts::{PI, TAU};
 
 #[cfg(test)]
 mod calibration;
 mod materials;
+pub(crate) use materials::Birth;
 pub(crate) mod retention;
 use super::composition::Budget;
 #[cfg(test)]
@@ -96,14 +98,6 @@ impl Body {
     pub fn physical(&self) -> &PlanetPhysical {
         &self.initial_result.record.physical
     }
-}
-
-/// Number of planets that form around a star or close pair, before any
-/// companion cuts the system short.
-fn host_planet_count(host: &str) -> u32 {
-    MIN_PLANETS
-        + (stable_hash(&format!("{host}:planets")) % u64::from(MAX_PLANETS - MIN_PLANETS + 1))
-            as u32
 }
 
 /// Number of planets in a star's whole system, around every star and pair.
@@ -195,42 +189,41 @@ pub fn galactic_planetary_system(star: &str, component: Component) -> Vec<Body> 
 }
 
 /// Planets around a star or close pair, innermost first, none reaching past
-/// `limit_au` from it.
-pub(crate) fn system_within(star: &str, formed: &Formation, limit_au: f64) -> Vec<Body> {
-    let ordinary = generate_system(star, formed, false, limit_au);
-    if ordinary.last().is_none_or(|body| {
-        body.orbit.semi_major_au * (1.0 + body.orbit.eccentricity) <= MAX_SYSTEM_APOAPSIS_AU
-    }) {
-        ordinary
-    } else {
-        // A crowded page around an evolved star can otherwise push its outer
-        // bodies thousands of AU out. Form a compact, low-mass system instead;
-        // reducing mass makes Hill-stable spacing possible within the disc.
-        generate_system(star, formed, true, limit_au)
-    }
-}
-
-fn generate_system(star: &str, formed: &Formation, compact: bool, limit_au: f64) -> Vec<Body> {
-    let suffix = if compact { ":compact" } else { "" };
-    let mut rng = Rng::new(&format!("{star}:system{suffix}"));
+/// `limit_au` from it. Planets are placed outward until the disc's solids, its
+/// extent or the stable room runs out, so the count follows from the disc.
+pub(crate) fn system_within(
+    star: &str,
+    formed: &Formation,
+    limit_au: f64,
+    birth: &materials::Birth,
+) -> Vec<Body> {
+    let mut rng = Rng::new(&format!("{star}:system"));
     let (mass_solar, snow) = (formed.star.mass_solar, formed.snow_au);
     let light = snow / 2.7;
-    // A few systems form tight resonant chains, like TRAPPIST-1 or Kepler-223.
-    let chain = !compact && rng.chance(0.12);
-    let disc_myr = materials::disc_lifetime_myr(star);
+    let disc = materials::Disc::draw(star, mass_solar, snow, birth);
+    // Tightly packed systems are dynamically cold and often resonant chains,
+    // like TRAPPIST-1 or Kepler-223.
+    let tight = disc.spacing < 1.45;
+    let chain = tight && rng.chance(0.5);
+    let limit_au = limit_au.min(MAX_SYSTEM_APOAPSIS_AU);
+    let mut remaining = disc.solids_earth;
     let mut bodies: Vec<Body> = Vec::new();
-    for _ in 0..host_planet_count(star) {
+    while bodies.len() < MAX_PLANETS as usize {
         let previous = bodies.last();
         let tentative = match previous {
-            Some(p) if compact => p.orbit.semi_major_au * rng.log_range(1.12, 1.22),
-            Some(p) => p.orbit.semi_major_au * rng.log_range(1.2, 1.9),
-            None if compact => formed.inner_au.max(0.04) * rng.range(1.0, 1.2),
+            Some(p) => p.orbit.semi_major_au * disc.spacing * rng.log_range(0.85, 1.18),
             None => (rng.log_range(0.04, 0.4) * light.max(0.1))
                 .max(formed.inner_au * rng.range(1.0, 1.4)),
         };
-        let budget = materials::draw(&mut rng, tentative, snow, mass_solar, disc_myr, compact);
+        if tentative > disc.edge_au && previous.is_some() {
+            break;
+        }
+        let Some(budget) = materials::draw(&mut rng, tentative, snow, mass_solar, &disc, remaining)
+        else {
+            break;
+        };
         let mass = budget.retained().total_mass_kg() / EARTH_MASS_KG;
-        let (e_sigma, i_sigma) = if compact {
+        let (e_sigma, i_sigma) = if tight {
             (0.015, 0.025)
         } else if mass < 0.02 {
             (0.12, 0.1)
@@ -309,6 +302,13 @@ fn generate_system(star: &str, formed: &Formation, compact: bool, limit_au: f64)
             ascending_node_rad: node,
             phase_rad: phase,
         };
+        let light_kg = budget
+            .source()
+            .mass_kg(super::composition::Material::Hydrogen)
+            + budget
+                .source()
+                .mass_kg(super::composition::Material::Helium);
+        remaining -= (budget.source().total_mass_kg() - light_kg) / EARTH_MASS_KG;
         bodies.push(Body {
             spin: Spin::default(),
             orbit,

@@ -846,7 +846,11 @@ pub(crate) fn assemble(
         } else {
             system.letters(host.node)
         };
-        let bodies = system_within(&host_id, &formed, host.outer_au);
+        let birth = crate::system::Birth {
+            component: origin.component,
+            age_gyr: age,
+        };
+        let bodies = system_within(&host_id, &formed, host.outer_au, &birth);
         planets.extend(bodies.into_iter().enumerate().map(|(index, body)| Hosted {
             host: host_id.clone(),
             host_letters: letters.clone(),

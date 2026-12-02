@@ -2,7 +2,8 @@
 
 Systems are generated as a whole from stable star IDs, with planets around
 component stars or close pairs as their stability zones allow. A single star
-typically has 7 to 14 planets; multiple systems can have more, fewer or none.
+has from one to 14 planets, usually 3 to 8, as its disc allows; multiple
+systems can have more, fewer or none.
 See [stars](stars.md) for companion stability zones, [orbits](orbits.md) for
 motion, and [the information overlay](../shared/information-overlay.md) for
 how optional tasks attach to planets.
@@ -31,7 +32,9 @@ The model generates plausible final systems; it does not simulate a gas disc
 accreting into planets. For each permitted host (a star or close pair):
 
 1. Establish the inner boundary, snow line and companion-imposed outer limit.
-2. Choose a target count of 7 to 14 planets, then propose orbits inside-out.
+2. Draw the host's [disc](planet-composition.md#the-disc): its solids, typical
+   core mass, orbit spacing, extent and lifetime. Propose orbits inside-out
+   until the solids, the disc's extent, the stable room or 14 planets run out.
 3. Draw heavy-material mass/fractions and gas acquisition at the proposed orbit.
    Scale all allocations together to respect the host-mass cap.
 4. Draw eccentricity, inclination, orbital orientation and phase.
@@ -54,11 +57,10 @@ accreting into planets. For each permitted host (a star or close pair):
 8. Recheck stability using final retained masses. Escape only reduces masses,
    so the formation-mass spacing remains conservative.
 
-The count is a starting target, not a guarantee: a companion may leave fewer
-planets or none. Different hosts in one multiple system each contribute planets.
-If an ordinary generated system extends beyond 1,000 AU, the model retries
-with a compact, lower-mass population, rather than letting crowded systems
-grow to interstellar scales.
+The count is an outcome, not a target: a poor disc makes one or two small
+planets, a rich one fills its room, and a companion may leave fewer or none.
+Different hosts in one multiple system each contribute planets. Nothing is
+placed beyond 1,000 AU; there is no compact retry.
 
 ### The formation snow line
 

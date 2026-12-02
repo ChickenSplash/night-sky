@@ -124,7 +124,7 @@ fn generated(system: &str, id: &str) -> Planet {
 #[test]
 fn generated_optics_come_from_the_result_and_unchecked_records_draw_no_air() {
     use space_simulation::system::atmosphere::optics::boundary::LowerBoundaryKind;
-    let world = generated("g13b6ffffcfeba.2.339", "g13b6ffffcfeba.2.339/7");
+    let world = generated("g13b6ffffcfeba.2.339", "g13b6ffffcfeba.2.339/1");
     let facts = &world.initial_result.as_ref().unwrap().record.physical;
     let column = optical_column(&world).unwrap();
     assert_eq!(column.reference.radius_m, facts.reference_radius_m);
@@ -311,11 +311,11 @@ fn one_bar_reference_marks_an_envelope_boundary_not_solid_terrain() {
 #[test]
 fn rocky_boundary_and_bulk_envelope_descent_are_distinct_and_label_independent() {
     let system =
-        space_simulation::system::generated_system("g13b6ffffcfeba.2.59", [0.0; 3]).unwrap();
+        space_simulation::system::generated_system("g13b6ffffcfeba.2.60", [0.0; 3]).unwrap();
     let world = system
         .planets
         .iter()
-        .find(|p| p.id == "g13b6ffffcfeba.2.59/3")
+        .find(|p| p.id == "g13b6ffffcfeba.2.60/1")
         .unwrap();
     assert!(!envelope(world));
     assert!(!deep_envelope(world));

@@ -341,6 +341,8 @@ fn planet_system() -> (StarSystem, u32, String) {
                 .as_ref()
                 .is_some_and(|e| e.atmosphere.is_none())
         })
+        // Else the outermost, whose cold column stays closest to the ground.
+        .or_else(|| system.on_page(page).last())
         .unwrap()
         .id
         .clone();
@@ -611,7 +613,13 @@ fn matched_dropout_command_reaches_physics_and_ship_readout() {
 fn a_plotted_route_reaches_its_target_and_the_readout_shows_it() {
     let mut app = app();
     let (system, page, planet) = planet_system();
-    let altitude_km = navigation_altitude_km(&system, &planet);
+    // From the keep-clear distance: a route that starts just above a planet
+    // with air, on the far side from its star, is refused by design.
+    let body = system.planets.iter().find(|p| p.id == planet).unwrap();
+    let clearance = space_simulation::system::clearance::Policy::default()
+        .planet(body)
+        .unwrap();
+    let altitude_km = clearance.preferred_m / 1000.0 - body.radius_km + 100.0;
     send(
         &mut app,
         UiCommand::SpawnShip {
@@ -635,7 +643,8 @@ fn a_plotted_route_reaches_its_target_and_the_readout_shows_it() {
     };
     assert_eq!(readout(&app)["stage"], "align");
     assert_eq!(readout(&app)["arrival"], "match");
-    for _ in 0..(25.0 / STEP_SECONDS) as usize {
+    // Longer than the 20 s asked for: bending round the planet runs it late.
+    for _ in 0..(45.0 / STEP_SECONDS) as usize {
         app.world_mut().resource_mut::<Clock>().0.seconds += STEP_SECONDS;
         app.update();
     }

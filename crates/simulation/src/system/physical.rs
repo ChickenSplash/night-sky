@@ -104,7 +104,7 @@ mod tests {
         let p = system
             .planets
             .iter()
-            .find(|p| p.id().ends_with("/8"))
+            .find(|p| p.id().ends_with("/2"))
             .unwrap();
         let mut planet = crate::demo_galaxy().systems[0].planets[0].clone();
         planet.mass_earth = p.body.mass_earth;
@@ -264,11 +264,11 @@ mod tests {
     #[test]
     fn a_cold_water_planet_shows_its_ice_under_its_column_at_generation() {
         let system =
-            crate::system::generated::generated_system("g3c0200000.2.13", [0.0; 3]).unwrap();
+            crate::system::generated::generated_system("g3c0200000.2.32", [0.0; 3]).unwrap();
         let planet = system
             .planets
             .iter()
-            .find(|p| p.id == "g3c0200000.2.13/6")
+            .find(|p| p.id == "g3c0200000.2.32/5")
             .unwrap();
         let result = planet.initial_result.as_ref().unwrap();
         assert_eq!(
@@ -298,10 +298,10 @@ mod tests {
             system::{atmosphere::GasAtmosphere, galactic_bodies},
         };
         for (component, index, suffix) in [
-            (Component::Nucleus, 115, "/6"),
-            (Component::Arms, 23, "/7"),
-            (Component::Arms, 112, "#B/3"),
-            (Component::Arms, 208, "#C/8"),
+            (Component::Arms, 151, "/6"),
+            (Component::Arms, 184, "/6"),
+            (Component::Arms, 193, "/5"),
+            (Component::Arms, 217, "/4"),
         ] {
             let key = format!("composition-calibration:{component:?}:{index}");
             let hosted = galactic_bodies(&key, component)

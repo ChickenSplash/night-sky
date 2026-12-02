@@ -410,14 +410,19 @@ mod tests {
         for host in [0.08, 0.2, 1.0, 3.0, 20.0] {
             for location in [0.01, 0.1, 1.0, 10.0, 100.0] {
                 for seed in 0..8 {
-                    let formation = materials::draw(
+                    let Some(formation) = materials::draw(
                         &mut Rng::new(&format!("retention-grid:{seed}")),
                         location * 2.7,
                         2.7,
                         host,
-                        3.0,
-                        false,
-                    );
+                        &materials::Disc {
+                            core_earth: [0.01, 0.3, 3.0, 20.0][seed % 4],
+                            ..materials::Disc::reference()
+                        },
+                        f64::INFINITY,
+                    ) else {
+                        continue;
+                    };
                     for (flux, loss, age) in [
                         (0.0, 0.0, 0.001),
                         (1.0, 10.0, 0.1),

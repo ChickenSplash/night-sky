@@ -1,5 +1,6 @@
 //! Tunable formation priors, not hidden planet-class templates or disc evolution.
 use super::*;
+use crate::galaxy::Component;
 use crate::system::composition::{Budget, Inventory, Material};
 use crate::units::EARTH_MASS_KG;
 
@@ -14,12 +15,89 @@ pub const LIGHT_CORE_EARTH: f64 = 2.0;
 /// An envelope about half the core's mass contracts under its own weight and
 /// accretion runs away. The core mass that reaches this is the critical mass.
 pub const RUNAWAY_GAS_RATIO: f64 = 0.5;
-/// Gas discs last a few million years. One lifetime is drawn per host.
+/// Gas discs last a few million years.
 pub const DISC_LIFETIME_MYR: [f64; 2] = [1.0, 10.0];
+/// Solids that end up in planets around a Sun-like star of solar metallicity,
+/// in Earth masses: the Solar System's own share, to within a factor of two.
+pub const SOLIDS_EARTH: f64 = 30.0;
+/// Heavier stars clear their discs sooner, so the budget stops growing here.
+pub const SOLIDS_HOST_CAP_SOLAR: f64 = 2.0;
+/// Scatter in that budget between discs of the same star and metallicity, in dex.
+pub const SOLIDS_SCATTER_DEX: f64 = 0.4;
+/// The typical core's share of the budget: many small planets or a few large.
+pub const CORE_SHARE: [f64; 2] = [0.03, 0.4];
+/// Typical period-like spacing ratio of neighbours: tight chains to sparse systems.
+pub const SPACING: [f64; 2] = [1.25, 2.8];
+/// Where the planet-forming disc ends, in snow-line distances.
+pub const DISC_EDGE_SNOW: [f64; 2] = [4.0, 60.0];
+/// The smallest body counted as a planet, in Earth masses (about Pluto).
+pub const LIGHTEST_PLANET_EARTH: f64 = 0.0022;
 
-/// The gas disc's lifetime around one host, shared by all its planets.
-pub(super) fn disc_lifetime_myr(host: &str) -> f64 {
-    Rng::new(&format!("{host}:disc")).log_range(DISC_LIFETIME_MYR[0], DISC_LIFETIME_MYR[1])
+/// When and where a system was born, which sets its metallicity.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Birth {
+    pub component: Component,
+    pub age_gyr: f64,
+}
+
+/// One host's planet-forming disc: what all its planets share.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Disc {
+    pub lifetime_myr: f64,
+    /// Solids available to all the host's planets, in Earth masses.
+    pub solids_earth: f64,
+    /// Typical core mass before the local feeding trend, in Earth masses.
+    pub core_earth: f64,
+    /// Typical ratio between neighbouring orbits.
+    pub spacing: f64,
+    pub edge_au: f64,
+}
+
+/// Mean and spread of heavy elements relative to the Sun, as a logarithm
+/// ([Fe/H]), where and when a star formed. Rounded trends
+/// from Galactic surveys, not a chemical-evolution model.
+fn metallicity(birth: &Birth) -> (f64, f64) {
+    let (mean, spread) = match birth.component {
+        Component::Nucleus | Component::NuclearDisc => (0.15, 0.3),
+        Component::Bulge => (0.0, 0.4),
+        Component::Arms => (0.05, 0.15),
+        Component::ThinDisc => (0.0, 0.2),
+        Component::ThickDisc => (-0.6, 0.3),
+        Component::Halo => (-1.5, 0.5),
+    };
+    // Within a component, older stars formed from less enriched gas.
+    (mean - 0.03 * (birth.age_gyr - 4.5).clamp(-4.5, 8.0), spread)
+}
+
+impl Disc {
+    /// A middling disc around a Sun-like star, for tests.
+    #[cfg(test)]
+    pub fn reference() -> Self {
+        Self {
+            lifetime_myr: 3.0,
+            solids_earth: 40.0,
+            core_earth: 3.0,
+            spacing: 1.6,
+            edge_au: 100.0,
+        }
+    }
+
+    pub fn draw(host: &str, host_mass: f64, snow_au: f64, birth: &Birth) -> Self {
+        let mut rng = Rng::new(&format!("{host}:disc"));
+        let lifetime_myr = rng.log_range(DISC_LIFETIME_MYR[0], DISC_LIFETIME_MYR[1]);
+        let (mean, spread) = metallicity(birth);
+        let metallicity_dex = (mean + spread * rng.normal()).clamp(-2.5, 0.5);
+        let solids_earth = SOLIDS_EARTH
+            * host_mass.min(SOLIDS_HOST_CAP_SOLAR)
+            * 10f64.powf(metallicity_dex + SOLIDS_SCATTER_DEX * rng.normal());
+        Self {
+            lifetime_myr,
+            solids_earth,
+            core_earth: solids_earth * rng.log_range(CORE_SHARE[0], CORE_SHARE[1]),
+            spacing: rng.log_range(SPACING[0], SPACING[1]),
+            edge_au: snow_au * rng.log_range(DISC_EDGE_SNOW[0], DISC_EDGE_SNOW[1]),
+        }
+    }
 }
 
 /// Gas-to-heavy mass ratio from cooling-limited accretion: more for a heavier
@@ -38,21 +116,25 @@ pub(crate) fn gas_ratio(heavy_earth: f64, snow_distances: f64, disc_myr: f64, sc
         * scatter
 }
 
-/// Draw heavy material first, then the gas its core could gather from the disc.
-/// Compact retries reduce feeding mass, not swap in named planet templates.
+/// Draw heavy material from what the disc has left, then the gas its core
+/// could gather. `None` when too little is left to make a planet.
 pub(super) fn draw(
     rng: &mut Rng,
     distance_au: f64,
     snow_au: f64,
     host_mass: f64,
-    disc_myr: f64,
-    compact: bool,
-) -> Budget {
+    disc: &Disc,
+    remaining_earth: f64,
+) -> Option<Budget> {
+    let disc_myr = disc.lifetime_myr;
     let x = distance_au / snow_au;
     let ice = x.powi(4) / (1.0 + x.powi(4));
     let feeding = (1.0 + 2.0 * ice) / (1.0 + (x / 5.0).powi(2));
-    let heavy =
-        (rng.log_range(0.0022, 12.0) * feeding * if compact { 0.01 } else { 1.0 }).max(0.0022);
+    // Neighbours grow from the same disc, so they resemble each other.
+    let heavy = (disc.core_earth * feeding * rng.log_range(0.4, 2.5)).min(remaining_earth);
+    if heavy < LIGHTEST_PLANET_EARTH {
+        return None;
+    }
     let water = ice * rng.range(0.05, 0.6);
     let metal = rng.range(0.15, 0.7);
     let secondary = rng.log_range(1e-7, 0.003);
@@ -115,6 +197,9 @@ pub(super) fn draw(
         .unwrap();
     let cap = MAX_MASS_RATIO * host_mass / EARTH_MASS_SOLAR * EARTH_MASS_KG;
     let scale = (cap / source.total_mass_kg()).min(1.0);
+    if heavy * scale < LIGHTEST_PLANET_EARTH {
+        return None;
+    }
     let interior = interior.scaled(scale).unwrap();
     let condensate = condensate.scaled(scale).unwrap();
     let gas = gas.scaled(scale).unwrap();
@@ -124,7 +209,7 @@ pub(super) fn draw(
         .unwrap()
         .checked_add(&gas)
         .unwrap();
-    Budget::new(source, interior, condensate, gas).expect("bounded formation allocations")
+    Some(Budget::new(source, interior, condensate, gas).expect("bounded formation allocations"))
 }
 
 /// Ordered display rules only, never inputs to any physical prescription.
@@ -243,30 +328,36 @@ mod tests {
     #[test]
     fn continuous_feeding_and_host_mass_priors_not_class_lottery() {
         for seed in 0..100 {
-            let sample = |x, mass, compact| {
+            let sample = |x, mass, solids: f64| {
                 draw(
                     &mut Rng::new(&format!("formation:{seed}")),
                     x,
                     1.0,
                     mass,
-                    3.0,
-                    compact,
+                    &Disc::reference(),
+                    solids,
                 )
+                .unwrap()
             };
-            let warm = sample(0.1, 1.0, false);
-            let cold = sample(2.0, 1.0, false);
+            let warm = sample(0.1, 1.0, 40.0);
+            let cold = sample(2.0, 1.0, 40.0);
             assert!(
                 cold.source().mass_kg(Material::Water) > warm.source().mass_kg(Material::Water)
             );
-            let compact = sample(2.0, 1.0, true);
-            assert!(compact.source().total_mass_kg() <= cold.source().total_mass_kg());
-            let light = sample(2.0, 0.08, false);
+            // A nearly spent disc makes a smaller planet, never more than is left.
+            let last = sample(2.0, 1.0, 0.01);
+            let heavy = |b: &Budget| {
+                b.source().total_mass_kg() - b.reservoir(Reservoir::Gas).total_mass_kg()
+            };
+            assert!(heavy(&last) <= 0.01 * EARTH_MASS_KG * (1.0 + 1e-12));
+            assert!(heavy(&last) <= heavy(&cold));
+            let light = sample(2.0, 0.08, 40.0);
             assert!(
                 light.reservoir(Reservoir::Gas).total_mass_kg()
                     <= cold.reservoir(Reservoir::Gas).total_mass_kg()
             );
-            let left = sample(1.0 - 1e-8, 1.0, false);
-            let right = sample(1.0 + 1e-8, 1.0, false);
+            let left = sample(1.0 - 1e-8, 1.0, 40.0);
+            let right = sample(1.0 + 1e-8, 1.0, 40.0);
             assert!(
                 (left.source().total_mass_kg() / right.source().total_mass_kg() - 1.0).abs() < 1e-6
             );
@@ -301,15 +392,20 @@ mod tests {
     #[test]
     fn cores_under_the_critical_mass_keep_modest_envelopes_and_heavier_ones_run_away() {
         let (mut modest, mut giants) = (0, 0);
-        for seed in 0..2000 {
+        for seed in 0..500 {
             let budget = draw(
                 &mut Rng::new(&format!("accretion:{seed}")),
                 1.5,
                 1.0,
                 1.0,
-                3.0,
-                false,
-            );
+                &Disc {
+                    // Cores from Mars to past the critical mass.
+                    core_earth: 0.1 * 1.012_f64.powi(seed),
+                    ..Disc::reference()
+                },
+                f64::INFINITY,
+            )
+            .unwrap();
             let gas = budget.reservoir(Reservoir::Gas).total_mass_kg();
             let heavy = budget.source().total_mass_kg() - gas;
             if gas == 0.0 {
@@ -324,6 +420,35 @@ mod tests {
                 assert!(heavy / EARTH_MASS_KG > critical_mass(1.5, 3.0) / 3.0_f64.powf(1.0 / 1.7));
             }
         }
-        assert!(modest > 3 * giants && giants > 20, "{modest} {giants}");
+        assert!(modest > giants && giants > 20, "{modest} {giants}");
+    }
+
+    #[test]
+    fn discs_scale_with_host_mass_and_metallicity_and_nothing_forms_from_scraps() {
+        let median = |host_mass: f64, component: Component| {
+            let birth = Birth {
+                component,
+                age_gyr: 4.5,
+            };
+            let mut solids: Vec<_> = (0..400)
+                .map(|n| Disc::draw(&format!("disc:{n}"), host_mass, 2.7, &birth).solids_earth)
+                .collect();
+            solids.sort_by(f64::total_cmp);
+            solids[200]
+        };
+        let sun = median(1.0, Component::ThinDisc);
+        assert!((20.0..45.0).contains(&sun), "{sun}");
+        assert!(median(0.2, Component::ThinDisc) < 0.3 * sun);
+        assert!(median(1.0, Component::Halo) < 0.1 * sun);
+        assert!(median(1.0, Component::Nucleus) > sun);
+        let scraps = draw(
+            &mut Rng::new("scraps"),
+            1.0,
+            1.0,
+            1.0,
+            &Disc::reference(),
+            0.001,
+        );
+        assert!(scraps.is_none());
     }
 }

@@ -306,11 +306,34 @@ fn deterministic_population_census() {
     let mut samples = BTreeMap::<String, Sample>::new();
     let mut extremes = BTreeMap::<&str, (f64, String)>::new();
     let mut system_counts = [0; 4];
+    // By host mass band (under 0.5, 0.5 to 1.5, over 1.5 solar masses), hosts
+    // with planets only: planets per host, heavy mass per host, giant hosts.
+    let mut host_counts = [[0usize; MAX_PLANETS as usize + 1]; 3];
+    let mut host_heavy: [Vec<f64>; 3] = Default::default();
+    let mut host_giants = [0usize; 3];
     for component in Component::ALL {
         for index in 0..SYSTEMS_PER_COMPONENT {
             let key = format!("composition-calibration:{component:?}:{index}");
             let system = galactic_bodies(&key, component);
             system_counts[system.stars.len() - 1] += 1;
+            for (host, planets) in system.by_host() {
+                let band = match system.mass(host) {
+                    m if m < 0.5 => 0,
+                    m if m < 1.5 => 1,
+                    _ => 2,
+                };
+                host_counts[band][planets.len()] += 1;
+                let heavy: f64 = planets
+                    .iter()
+                    .map(|b| b.mass_earth * (1.0 - b.physical().h_he_mass_fraction))
+                    .sum();
+                host_heavy[band].push(heavy);
+                host_giants[band] += usize::from(
+                    planets
+                        .iter()
+                        .any(|b| b.physical().h_he_mass_fraction >= 0.5),
+                );
+            }
             for p in &system.planets {
                 check(p);
                 coverage.add(p);
@@ -381,6 +404,18 @@ fn deterministic_population_census() {
     }
     eprintln!("systems by 1/2/3/4 stars: {system_counts:?}; extremes={extremes:?}");
     coverage.report();
+    for (band, name) in ["<0.5", "0.5-1.5", ">=1.5"].into_iter().enumerate() {
+        host_heavy[band].sort_by(f64::total_cmp);
+        let n = host_heavy[band].len();
+        eprintln!(
+            "hosts with planets, host:{name}: n={n} planets_per_host={:?} heavy_mass_E p10/p50/p90=[{:.3}, {:.3}, {:.3}] with_gas_giant={:.3}",
+            host_counts[band],
+            host_heavy[band][n / 10],
+            host_heavy[band][n / 2],
+            host_heavy[band][n * 9 / 10],
+            host_giants[band] as f64 / n as f64
+        );
+    }
     gas_loss.report();
     assert_eq!(coverage.planets, coverage.protected_secondary);
     for (name, sample) in &samples {

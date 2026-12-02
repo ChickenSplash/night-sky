@@ -5,9 +5,9 @@
 **G1 and G2 complete, 14 November 2026. G3 steps 1 to 3 and 4.1 to 4.3
 complete, 16 November 2026. Steps 4.4 and 4.5 are replaced by "Layers from
 the table" (decision of 16 November 2026), implemented 17 November 2026 with
-the swap deleted and checked in the game. G4 items 1 (gas loss) and 2 (gas
-accretion) implemented 2 December 2026, not yet looked at in the game; items
-3 to 8 are proposed.**
+the swap deleted and checked in the game. G4 items 1 (gas loss), 2 (gas
+accretion), 3 (disc budget) and 4 (planet count) implemented 2 December 2026,
+not yet looked at in the game; items 5 to 8 are proposed.**
 Current behaviour
 is described in [planetary systems](../simulation/planetary-systems.md) and the
 [composition guide](../simulation/planet-composition.md).
@@ -976,6 +976,61 @@ Planets per radius bin, in Earth radii, at 1 to 10 Earth fluxes:
 - Test fixtures that named changed planets name others, and the voyage test
   that climbs round a planet now reads that planet's own clearance.
   `./scripts/check.sh` passes (421 client, 486 simulation tests).
+
+### Items 3 and 4 result, disc budget and planet count, 2 December 2026
+
+Done together, since with a budget "how many" and "how massive" are one
+question. Implemented as described in
+[the disc](../simulation/planet-composition.md#the-disc): each host draws a
+metallicity from its galactic component and age, a budget of solids scaling
+with host mass and metallicity, a typical core mass, an orbit spacing and an
+extent. Planets are placed until one of them runs out. The uniform 7 to 14
+count, `MIN_PLANETS`, the independent log-uniform core mass, the mass floor
+and the compact retry are gone. Architecture is the three continuous draws
+(budget, core share, spacing), not a class template.
+
+Census after item 2 and after items 3 and 4 (1,792 systems,
+`data/tmp/g4-3-{before,after}-census.log`):
+
+| Measure | After item 2 | After items 3 and 4 |
+| --- | --- | --- |
+| Planets | 19,443 | 11,459 |
+| Planets per host with any | 7 to 14, uniform | 1 to 14, median 6 |
+| Planets at the mass floor | 1,100 | 0 |
+| Median planet mass, hosts under 0.5 solar masses | 0.148 | 0.41 |
+| Median planet mass, hosts of 0.5 to 1.5 | 0.081 | 1.76 |
+| Hosts with a gas giant, under 0.5 solar masses | not measured | 3.1% |
+| Hosts with a gas giant, 0.5 to 1.5 | not measured | 19% |
+| Hosts with a gas giant, over 1.5 (22 hosts) | not measured | 73% |
+
+- **Host-mass trend: fixed.** Heavier stars now have heavier planets.
+- **Metallicity shows.** The halo has no gas giants or envelope worlds and
+  only 23 sub-Neptunes in 1,276 planets; the thick disc has 5 giants; the
+  arms and nucleus have the most.
+- **Counts:** hosts with 1 or 2 planets 7%, 3 to 8 planets 73%, 9 or more
+  20%. 68 of 1,860 hosts stop at the cap of 14, a small pile-up.
+- **Classes:** rocky 4,289, sub-Neptune 3,061, metal-rich 2,153, water-rich
+  1,124, envelope world 578, gas giant 254.
+- **Radius valley: not resolved, and weaker than after item 2.** Close-in
+  radii now fall steadily from 1 Earth radius to a plateau at 2 to 4, with
+  no dip between (at 1 to 10 Earth fluxes: 196, 98, 91, 76 planets per bin
+  from 1 to 2 Earth radii, then 120, 78, 93 from 2 to 4). Typical core masses
+  span two decades between discs, which smears the valley across the whole
+  population. A narrower core-mass prior, or a look at one disc family at a
+  time, is the next thing to try.
+- **Too many giants round heavy stars.** The 73% rests on 22 hosts, but the
+  budget probably still grows too fast with host mass above the Sun's.
+- **Lost variety:** fewer cold outer small bodies, since discs now end. Cold
+  planets (under one Earth flux) fell from 63% to 53% of all planets, and
+  water-rich worlds from 16% to 10%.
+- **Cost:** generation is faster, as there are fewer planets (census 3.1 s
+  against 4.8 s).
+- **Tests:** many named a generated planet or system that no longer exists
+  as it was, and now name another or choose by property. Three were changed
+  in substance: the arrival-velocity test allows one step of the star's
+  gravity; one route test starts from the keep-clear distance and runs
+  longer; the tidal-locking share may reach two thirds.
+  `./scripts/check.sh` passes (421 client, 487 simulation tests).
 
 ### Variety targets
 

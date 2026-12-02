@@ -263,11 +263,11 @@ mod tests {
     #[test]
     fn extended_rocky_boundary_uses_spherical_gravity_without_legacy_warning() {
         let system =
-            space_simulation::system::generated_system("g13b6ffffcfeba.2.59", [0.0; 3]).unwrap();
+            space_simulation::system::generated_system("g13b6ffffcfeba.2.60", [0.0; 3]).unwrap();
         let world = system
             .planets
             .iter()
-            .find(|p| p.id == "g13b6ffffcfeba.2.59/3")
+            .find(|p| p.id == "g13b6ffffcfeba.2.60/1")
             .unwrap();
         let mut info = Info::default();
         facts(&mut info, world.environment.as_ref());
@@ -294,7 +294,7 @@ mod tests {
         let world = system
             .planets
             .iter()
-            .find(|p| p.id.ends_with("/7"))
+            .find(|p| p.id.ends_with("/1"))
             .unwrap();
         let mut info = Info::default();
         facts(&mut info, world.environment.as_ref());

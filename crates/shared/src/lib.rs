@@ -153,7 +153,7 @@ pub struct Task {
     pub url: Option<String>,
 }
 
-pub const MIN_PLANETS: u32 = 7;
+/// Most planets one star or close pair can host.
 pub const MAX_PLANETS: u32 = 14;
 
 /// Colour of a planet without a task.
