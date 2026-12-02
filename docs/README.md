@@ -100,8 +100,8 @@ The Bevy/egui client in `crates/client`:
 - [Planet surfaces](plans/planet-surfaces.md): bodies flattened by their spin,
   landing on the ground, then geology, water and giants' depths.
 - [Planet generation](plans/planet-generation.md): one physical model for fast
-  and layered results (speed and the single surface decision done; table and
-  formation priors proposed).
+  and layered results (speed, the single surface decision, the table and the
+  G4 formation priors done).
 - [Planet composition replacement](plans/planet-composition.md): rock-and-water
   prototype first, completed headless foundation, conserved-region contract, then
   envelopes and default cutover. Methane physics is parked on its own branch.

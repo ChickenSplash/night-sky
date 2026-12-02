@@ -316,7 +316,18 @@ pub(crate) fn finalise(
     body.retention_solve = solve;
     body.decision = prepared.decision;
     body.blowoff = prepared.blowoff;
-    body.spin = planet_spin(&mut Rng::new(&format!("{id}:spin:v2")), body, host_mass);
+    let surface_bar = environment
+        .atmosphere
+        .as_ref()
+        .filter(|air| air.reference_level == space_shared::AtmosphereReference::Surface)
+        .map_or(0.0, |air| air.pressure_pa / 1e5);
+    body.spin = planet_spin(
+        &mut Rng::new(&format!("{id}:spin:v3")),
+        body,
+        host_mass,
+        forcing.age_gyr,
+        surface_bar,
+    );
     environment
 }
 

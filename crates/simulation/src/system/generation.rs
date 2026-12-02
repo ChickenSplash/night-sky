@@ -94,6 +94,11 @@ pub struct Body {
     pub blowoff: super::composition::Inventory,
     /// Planets that collided with this one after the disc and merged into it.
     pub mergers: u8,
+    /// Eccentricity after dynamics, before tides damped it.
+    pub free_eccentricity: f64,
+    /// E-folding time of that eccentricity under tides, from the
+    /// provisional structure, so retention cannot feed back into it.
+    pub circularisation_gyr: f64,
 }
 
 impl Body {
@@ -344,6 +349,8 @@ pub(crate) fn system_within(
             decision: super::structure::prototype::Decision::Undecided,
             blowoff: Default::default(),
             mergers: 0,
+            free_eccentricity: 0.0,
+            circularisation_gyr: f64::INFINITY,
         });
     }
     let before: Vec<_> = bodies
@@ -359,12 +366,14 @@ pub(crate) fn system_within(
     // A body moved, merged or renumbered gets its provisional result again,
     // at its own orbit and index.
     for (index, body) in bodies.iter_mut().enumerate() {
+        body.free_eccentricity = body.orbit.eccentricity;
         if before.get(index) != Some(&(body.orbit.semi_major_au, body.mergers)) {
             let id = format!("{star}/{index}");
             body.initial_result = provisional(&id, &body.budget, body.orbit.semi_major_au);
             body.class = materials::classify(&body.initial_result.record.physical);
             body.radius_km = body.initial_result.record.physical.reference_radius_m / 1000.0;
         }
+        body.circularisation_gyr = circularisation_gyr(body, formed.star.mass_solar);
     }
     bodies
 }
@@ -589,63 +598,160 @@ fn merge(into: &mut Body, lost: &Body) {
     into.mergers = into.mergers.saturating_add(1 + lost.mergers);
 }
 
+/// How far out tides fully despin an Earth around the Sun in 4.5 Gyr.
+const LOCK_AU: f64 = 0.3;
+/// Tidal quality factors: rocky planets dissipate far more than gas giants.
+const ROCK_Q: f64 = 100.0;
+const GIANT_Q: f64 = 1e5;
+/// Love number of a gas giant, centrally condensed.
+const GIANT_K2: f64 = 0.4;
+/// Effective rigidity of rock for tides, Pa.
+const ROCK_RIGIDITY_PA: f64 = 1e11;
+/// Surface pressure, bar, at which atmospheric thermal tides hold a planet
+/// off synchronous rotation (Leconte et al. 2015).
+const THERMAL_TIDE_BAR: f64 = 1.0;
+
+/// Love number k2 of a uniform elastic body (Love 1911): small rigid bodies
+/// barely deform, so tides hardly slow them.
+fn rock_k2(density_kg_m3: f64, gravity_m_s2: f64, radius_m: f64) -> f64 {
+    1.5 / (1.0 + 19.0 * ROCK_RIGIDITY_PA / (2.0 * density_kg_m3 * gravity_m_s2 * radius_m))
+}
+
+/// The distance inside which tides have fully despun this planet by its
+/// age. The despin time grows as a^6 α ρ Q / (M★² k2) (Gladman et al.
+/// 1996), so the reach goes as the sixth root of the rest, scaled from an
+/// Earth around the Sun at 4.5 Gyr.
+fn despin_reach_au(physical: &PlanetPhysical, star_mass: f64, age_gyr: f64) -> f64 {
+    let earth = rock_k2(5_514.0, 9.82, 6.371e6) / ROCK_Q;
+    let resistance = (physical.inertia_factor / 0.3307) * (physical.mean_density_kg_m3 / 5_514.0);
+    LOCK_AU
+        * star_mass.cbrt()
+        * (age_gyr / 4.5).powf(1.0 / 6.0)
+        * (tidal_response(physical) / earth / resistance).powf(1.0 / 6.0)
+}
+
+/// k2/Q: how strongly a planet's tides respond and dissipate, blended in
+/// log between rock and a gas giant by the envelope's share.
+fn tidal_response(physical: &PlanetPhysical) -> f64 {
+    let envelope = (physical.h_he_mass_fraction / 0.5).clamp(0.0, 1.0);
+    let rock = rock_k2(
+        physical.mean_density_kg_m3,
+        physical.reference_gravity_m_s2,
+        physical.reference_radius_m,
+    ) / ROCK_Q;
+    rock.powf(1.0 - envelope) * (GIANT_K2 / GIANT_Q).powf(envelope)
+}
+
+/// Tides raised on a close-in planet damp its eccentricity, e-folding over
+/// (4/63) Q' m a^(13/2) / (sqrt(G M★³) R^5) with Q' = 3Q/(2 k2) (Goldreich
+/// and Soter 1966; Jackson et al. 2008), here in Gyr.
+fn circularisation_gyr(body: &Body, star_mass: f64) -> f64 {
+    let physical = body.physical();
+    let quality = 1.5 / tidal_response(physical);
+    let gm = star_mass * crate::units::SUN_GM;
+    let star_kg = gm / crate::units::GRAVITATIONAL_CONSTANT;
+    let a = body.orbit.semi_major_au * crate::units::AU_METRES;
+    4.0 / 63.0 * quality * physical.retained_mass_kg * a.powf(6.5)
+        / (gm.sqrt() * star_kg * physical.reference_radius_m.powi(5))
+        / (1e9 * crate::units::YEAR_SECONDS)
+}
+
+/// Damp eccentricity by the system's age: planets on orbits of a few days
+/// are near-circular when old. Run before heating, so the orbit-averaged
+/// flux sees the damped orbit. Lowering eccentricity keeps every spacing
+/// test passing, and it always starts from the free eccentricity, so
+/// running it again does not compound.
+pub(crate) fn circularise(body: &mut Body, age_gyr: f64) {
+    body.orbit.eccentricity = body.free_eccentricity * (-age_gyr / body.circularisation_gyr).exp();
+}
+
+/// Spin over orbital rate for a fluid body despun on an eccentric orbit:
+/// it turns a little faster than it orbits (Hut 1981).
+fn pseudo_synchronous(e: f64) -> f64 {
+    let e2 = e * e;
+    (1.0 + 7.5 * e2 + 5.625 * e2 * e2 + 0.3125 * e2 * e2 * e2)
+        / ((1.0 + 3.0 * e2 + 0.375 * e2 * e2) * (1.0 - e2).powf(1.5))
+}
+
 /// Rotation and axial tilt, after the Solar System and exoplanet tidal theory.
 ///
-/// - Tides lock close-in planets within a few billion years. The locking distance
-///   grows as the cube root of the star's mass (Gladman et al. 1996), which is why
-///   planets in red dwarfs' habitable zones are locked and Earth is not.
-/// - Just beyond it, tides still slow rotation: eccentric orbits settle into a 3:2
-///   spin-orbit resonance like Mercury, circular ones spin slowly either way like Venus.
+/// - Tides despin a planet inside `despin_reach_au`, which grows with the
+///   star's mass and the system's age and depends on the planet's density,
+///   inertia, rigidity and envelope. Red dwarfs' habitable-zone planets are
+///   inside it; Earth is not.
+/// - Despun rocky planets lock 1:1 on near-circular orbits, and settle into
+///   3:2 (like Mercury) or 2:1 resonances on eccentric ones. Gaseous planets
+///   have no permanent bulge to hold, so they spin pseudo-synchronously.
+/// - Beyond the reach, spin has slowed by the share of the despin time that
+///   has passed, which falls as the sixth power of distance.
+/// - A thick atmosphere's thermal tides hold a planet near the reach off
+///   synchronous rotation: it turns slowly either way, like Venus.
 /// - Free planets keep their birth spin: about a day for rocky worlds, ten to twenty
 ///   hours for giants. Giant impacts leave some tilted far over, like Uranus.
 /// - None turns so fast that it would be flatter than `shape::MAX_FLATTENING`.
-fn planet_spin(rng: &mut Rng, body: &Body, star_mass: f64) -> Spin {
+fn planet_spin(rng: &mut Rng, body: &Body, star_mass: f64, age_gyr: f64, surface_bar: f64) -> Spin {
     let orbit = &body.orbit;
-    let gas = body.physical().h_he_mass_fraction;
+    let physical = body.physical();
+    let gas = physical.h_he_mass_fraction;
     let envelope = (gas / 0.5).clamp(0.0, 1.0);
     let small = ((0.02 - body.mass_earth) / 0.02).clamp(0.0, 1.0);
     let orbital_hours = period_seconds(orbit, star_mass) / 3_600.0;
     let a = orbit.semi_major_au;
-    let reach = star_mass.cbrt();
-    let lock = (0.3 - 0.2 * envelope) * (1.0 - small) * reach;
+    let e = orbit.eccentricity;
+    let reach = despin_reach_au(physical, star_mass, age_gyr);
     let isotropic = |rng: &mut Rng| (1.0 - 2.0 * rng.unit()).acos();
-    let (period_hours, tilt, locked) = if a < lock {
-        (orbital_hours, rng.rayleigh(0.5_f64.to_radians()), true)
-    } else if gas < 0.1 && a < 2.5 * lock {
-        if orbit.eccentricity > 0.1 {
-            (
-                orbital_hours * 2.0 / 3.0,
-                rng.rayleigh(0.5_f64.to_radians()),
-                false,
-            )
-        } else {
+    let fluid = gas >= 0.1;
+    let damped = |rng: &mut Rng| rng.rayleigh(0.5_f64.to_radians());
+    // Birth spin and tilt, before tides.
+    let birth_hours = rng.log_range(
+        10.0 - envelope - 6.0 * small,
+        60.0 - 45.0 * envelope + 340.0 * small,
+    );
+    let birth_tilt = if rng.chance((0.75 + 0.1 * envelope) * (1.0 - small)) {
+        rng.rayleigh((22.0 - 4.0 * envelope).to_radians())
+    } else {
+        isotropic(rng)
+    };
+    let fastest = crate::system::shape::fastest_planet_hours(
+        physical.inertia_factor,
+        body.mass_earth,
+        body.radius_km,
+    );
+    let free = birth_hours.max(fastest);
+    let (period_hours, tilt, locked, resonance) =
+        if !fluid && surface_bar >= THERMAL_TIDE_BAR && (0.5 * reach..3.0 * reach).contains(&a) {
             let tilt = rng.rayleigh(3_f64.to_radians());
             let tilt = if rng.chance(0.5) { PI - tilt } else { tilt };
-            (rng.log_range(1_000.0, 6_000.0), tilt, false)
-        }
-    } else {
-        let hours = rng.log_range(
-            10.0 - envelope - 6.0 * small,
-            60.0 - 45.0 * envelope + 340.0 * small,
-        );
-        let tilt = if rng.chance((0.75 + 0.1 * envelope) * (1.0 - small)) {
-            rng.rayleigh((22.0 - 4.0 * envelope).to_radians())
+            (rng.log_range(1_000.0, 6_000.0), tilt, false, None)
+        } else if a < reach {
+            if fluid {
+                if e < 0.05 {
+                    (orbital_hours, damped(rng), true, None)
+                } else {
+                    let hours = (orbital_hours / pseudo_synchronous(e)).max(fastest);
+                    (hours, damped(rng), false, None)
+                }
+            } else if e < 0.1 {
+                (orbital_hours, damped(rng), true, None)
+            } else if e < 0.25 {
+                (orbital_hours * 2.0 / 3.0, damped(rng), false, Some([3, 2]))
+            } else {
+                (orbital_hours / 2.0, damped(rng), false, Some([2, 1]))
+            }
         } else {
-            isotropic(rng)
+            // Spin rate falls towards the orbital rate as despinning proceeds.
+            let progress = (reach / a).powi(6);
+            let rate = (1.0 - progress) / free + progress / orbital_hours;
+            let tilt = birth_tilt * (1.0 - progress) + damped(rng) * progress;
+            ((1.0 / rate).max(fastest), tilt, false, None)
         };
-        let fastest = crate::system::shape::fastest_planet_hours(
-            body.physical().inertia_factor,
-            body.mass_earth,
-            body.radius_km,
-        );
-        (hours.max(fastest), tilt, false)
-    };
     Spin {
         period_hours,
         tilt_rad: tilt.min(PI),
         azimuth_rad: rng.range(0.0, TAU),
         phase_rad: rng.range(0.0, TAU),
         locked,
+        resonance,
     }
 }
 

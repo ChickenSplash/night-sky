@@ -84,6 +84,8 @@ fn body() -> Body {
         decision: crate::system::structure::prototype::Decision::Undecided,
         blowoff: Default::default(),
         mergers: 0,
+        free_eccentricity: 0.0,
+        circularisation_gyr: f64::INFINITY,
     }
 }
 
@@ -569,7 +571,12 @@ fn changed_loss_history_preserves_orbits_and_source_but_reconciles_structure() {
     assert_eq!(changed.barycentres, original.barycentres);
     for (before, after) in original.planets.iter().zip(&changed.planets) {
         assert_eq!(before.id(), after.id());
-        assert_eq!(before.body.orbit, after.body.orbit);
+        // Tides damp less in a younger system; nothing else moves.
+        let (mut was, mut now) = (before.body.orbit, after.body.orbit);
+        assert!(now.eccentricity >= was.eccentricity * (1.0 - 1e-12));
+        assert!(now.eccentricity <= after.body.free_eccentricity);
+        (was.eccentricity, now.eccentricity) = (0.0, 0.0);
+        assert_eq!(was, now);
         assert_eq!(before.body.budget.source(), after.body.budget.source());
         assert_eq!(
             before.body.formation_mass_earth,

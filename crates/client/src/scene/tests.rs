@@ -808,6 +808,7 @@ fn synchronous_spin_keeps_one_face_towards_star() {
         azimuth_rad: 0.0,
         phase_rad: 0.0,
         locked: true,
+        resonance: None,
     };
     let facing = -DVec3::X;
     for fraction in [0.0, 0.125, 0.25, 0.5, 0.75] {

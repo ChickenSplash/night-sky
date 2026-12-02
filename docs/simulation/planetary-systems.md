@@ -20,9 +20,10 @@ afterwards. Atmospheric supply and condensates share the conserved material budg
 - Neighbours stay Hill-stable without crossing orbits; some pairs have
   resonant period ratios (2:1, 3:2, 4:3, 5:4, 5:3, 3:1).
 - Planet mass is capped at 0.4% of the star's, or Hill spacing cannot converge.
-- Spins have independent seeds and tilted axes. Close-in planets can be tidally
-  locked; others draw spin-orbit states, slow spins or large tilts. Spin does
-  not move an orbit.
+- Spins have independent seeds and tilted axes. Tides lock or slow planets by
+  age, distance and the planet's own rigidity, density and envelope; eccentric
+  ones hold 3:2 or 2:1 resonances. Spin does not move an orbit, but tides
+  circularise close-in orbits.
 - Every planet and star is flattened by its spin into an oblate spheroid
   ([shape](#shape-flattening-by-spin)).
 
@@ -165,22 +166,41 @@ checks, not a guarantee established by evolving an interacting N-body system.
 
 ### Rotation and tidal locking
 
-Spin is distinct from orbital motion. Close-in planets receive synchronous
-rotation: the assigned spin period equals the orbital period. On an aligned
-circular orbit this keeps the same face toward the host; on an eccentric orbit,
-uniform spin does not track the changing instantaneous orbital angular speed.
-The locking-distance prescription depends on retained envelope fraction and mass
-and scales with the cube root of host mass. Just beyond that region, eccentric
-low-envelope worlds can receive 3:2 spin-orbit states; less eccentric ones can
-spin slowly, sometimes retrograde. Farther-out worlds draw continuously blended
-mass/envelope-dependent periods and tilts, including occasional large tilts.
+Spin is distinct from orbital motion. Each planet has a **despin reach**:
+the distance inside which tides have fully despun it by the system's age.
+The despin time grows as a⁶ α ρ Q / (M★² k₂) (Gladman et al. 1996), so the
+reach is 0.3 AU for an Earth around the Sun at 4.5 Gyr, scaled by the sixth
+root of the rest: M★^⅓, (age / 4.5 Gyr)^⅙, and the planet's own k₂/Q over
+its inertia factor and density. k₂ is a uniform elastic body's (Love 1911,
+rigidity 10¹¹ Pa), so small rigid bodies hardly respond; Q is 100 for rock
+and blends in log to a gas giant's 10⁵ (k₂ 0.4) with the envelope's share.
 
-These outcomes are assigned during generation, not obtained by integrating
-tidal torques. System planes have isotropically distributed poles; planets
+- **Inside the reach,** rocky planets lock 1:1 when e is under 0.1, hold a
+  3:2 resonance (Mercury) to 0.25 and 2:1 beyond. Planets of 10% H/He or
+  more have no permanent bulge: they turn pseudo-synchronously (Hut 1981),
+  locked only when e is under 0.05.
+- **Beyond it,** spin has slowed from the birth spin towards the orbital
+  rate by (reach / a)⁶, the share of the despin time that has passed.
+- **Thick air** (1 bar or more at the surface, no envelope) between half and
+  three times the reach: atmospheric thermal tides hold the planet off
+  synchronous rotation (Leconte et al. 2015), so it turns slowly, 1,000 to
+  6,000 hours either way, like Venus.
+- **Free planets** keep birth spins and tilts drawn continuously by mass and
+  envelope, including occasional large tilts.
+
+Tides also **circularise** close-in orbits: eccentricity e-folds over
+(4/63) Q′ m a^(13/2) / (√(G M★³) R⁵), with Q′ = 3Q / (2k₂) (Goldreich and
+Soter 1966; Jackson et al. 2008), from the provisional structure at
+assembly, then by the system's age before heating. Planets on orbits under
+3 days end circular, 3 to 10 days near it (mean e 0.02). The spin-orbit
+resonance is published in `Spin::resonance` and shown in the inspector.
+
+These outcomes are assigned in closed form during generation, not obtained by
+integrating tidal torques. System planes have isotropically distributed poles; planets
 within a system generally have small inclinations, with a broader distribution
 for bodies below 0.02 Earth masses. Obliquity is the spin-axis tilt, not orbital inclination.
 Free spins are slowed where needed so no planet is flatter than
-`MAX_FLATTENING` (below). Spins use per-body `{host}/{index}:spin:v2` seeds.
+`MAX_FLATTENING` (below). Spins use per-body `{host}/{index}:spin:v3` seeds.
 
 ### Shape: flattening by spin
 
@@ -276,6 +296,6 @@ These are simplified fits/heuristics implemented under simulation `system/genera
 not exact reproductions of the cited models.
 
 The model does not solve atmospheric chemistry, surface climate, habitability,
-formation histories, migration, tidal evolution or secular orbital perturbations.
+tidal torques step by step, or secular orbital perturbations.
 A class such as "rocky" describes the generated model, not a prediction that
 the world is Earth-like or habitable.

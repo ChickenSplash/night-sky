@@ -9,8 +9,9 @@ the swap deleted and checked in the game. G4 items 1 (gas loss), 2 (gas
 accretion), 3 (disc budget) and 4 (planet count) implemented 2 December 2026,
 with a tuning pass for the radius valley and a two-disc change for variety
 within systems and items 5 to 7 (refractory mix, volatile mix, dynamics) the
-same day; given a quick look in the game after item 4, not since. Item 8 is
-proposed.**
+same day, then item 8 (spin and tidal circularisation), steam drying,
+collision mergers and planet history in the inspector. All of G4 is
+implemented; it was given a quick look in the game after item 4, not since.**
 Current behaviour
 is described in [planetary systems](../simulation/planetary-systems.md) and the
 [composition guide](../simulation/planet-composition.md).
@@ -1317,6 +1318,35 @@ the stable zone); farther out the lighter one is still ejected.
   proposed formation distance, so smaller moves are not shown.
 - Not done: impacts do not strip mantles or envelopes; giants do not
   swallow the planets they sweep up while migrating (those are removed).
+
+### Item 8 result, spin, 2 December 2026
+
+Implemented as described in
+[rotation and tidal locking](../simulation/planetary-systems.md#rotation-and-tidal-locking):
+a despin reach scaling with host mass, age and the planet's k₂/Q, inertia
+and density; 1:1, 3:2 and 2:1 states by eccentricity for rocky planets,
+pseudo-synchronous spin for gaseous ones; partial slowing beyond the reach;
+Venus-like slow spin under thick air; and tidal circularisation of close-in
+orbits, which the old model lacked.
+
+| Measure (census, 12,345 planets) | Result | Expected |
+| --- | --- | --- |
+| Temperate (Teq 200 to 320 K) solid planets, red dwarfs: 1:1 / 3:2 / 2:1 / free | 75% / 7% / 4% / 14% | mostly locked; eccentric ones in resonances |
+| Same, Sun-like hosts | 5% locked, 95% free | Earth-like spins |
+| Hot giants (under 10 days) locked | 7 of 9 | most |
+| 1:1 share, systems under 0.5 Gyr / over 5 Gyr | 30% / 42% | rises with age |
+| Mean e, orbits under 3 / 3 to 10 / 10 to 30 days | 0.001 / 0.02 / 0.07 | circular under a few days |
+| 2:1 spins, before and after circularisation | 616 to 198 | |
+
+- The census planet count, classes and radius valley are unchanged by
+  item 8 (spin changes no structure; circularisation changes flux slightly).
+- `Body` keeps `free_eccentricity` and `circularisation_gyr` (from the
+  provisional structure), so repopulating at another age does not
+  compound damping and is repeatable.
+- Spin seeds are now `spin:v3`. The dump gains `spin_h`, `spin` and
+  `period_h` columns.
+- Not done: obliquity tides (Cassini states), spin of moons, and stellar
+  tides on the star.
 
 ### Variety targets
 

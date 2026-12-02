@@ -96,6 +96,10 @@ pub struct Spin {
     /// Rotation synchronised with the orbit: one face always towards the star.
     #[serde(default)]
     pub locked: bool,
+    /// Turns per orbits in a spin-orbit resonance other than 1:1, such as
+    /// Mercury's 3:2.
+    #[serde(default)]
+    pub resonance: Option<[u32; 2]>,
 }
 
 /// A generated planet, with the task mapped onto it, if any.

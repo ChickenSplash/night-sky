@@ -338,6 +338,14 @@ fn describe_with(
                         rotation_text(planet.spin.period_hours)
                     },
                 );
+                if let Some([turns, orbits]) = planet.spin.resonance {
+                    info.field(
+                        "rotation.resonance",
+                        "Spin-orbit resonance",
+                        None,
+                        format!("{turns}:{orbits} ({turns} turns every {orbits} orbits)"),
+                    );
+                }
                 info.field(
                     "rotation.tilt",
                     "Axial tilt",
@@ -940,6 +948,21 @@ mod tests {
         });
         assert!(shown(&galaxy, "orbit.formed"));
         assert!(shown(&galaxy, "orbit.mergers"));
+    }
+
+    #[test]
+    fn spin_orbit_resonances_are_named() {
+        let mut galaxy = space_simulation::demo_galaxy();
+        let object = ObjectRef::Planet {
+            id: galaxy.systems[0].planets[0].id.clone(),
+        };
+        galaxy.systems[0].planets[0].spin.locked = false;
+        galaxy.systems[0].planets[0].spin.resonance = Some([3, 2]);
+        let info = describe(&object, &galaxy, None, Now::none());
+        assert!(
+            info.rows()
+                .any(|(label, value)| label == "Spin-orbit resonance" && value.starts_with("3:2"))
+        );
     }
 
     #[test]
