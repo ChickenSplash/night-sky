@@ -179,7 +179,12 @@ source/escape accounting or orbital elements.
    receive an extra UV proxy factor. This does not calculate XUV spectra,
    flare events or the irradiation history of evolved stars. H/He uses the
    same activity law as an explicit XUV fluence
-   ([H/He loss](planet-composition.md#hhe-loss)).
+   ([H/He loss](planet-composition.md#hhe-loss)). A bare planet whose surface
+   decision leaves no ocean, ice or frost holds all its water as steam and
+   loses it to photolysis: energy-limited hydrogen escape over the same XUV
+   fluence, destroying nine times the hydrogen's mass in water. The oxygen is
+   assumed to oxidise the crust and is not tracked. An H/He envelope shields
+   the water, so this starts only once the envelope has gone.
 4. **Conserved supply.** Class never selects gas occurrence or composition.
    Use retained H₂/He and the accessible retained secondary molecular supply,
    not a separate pressure or mixture draw. The [composition guide](planet-composition.md#secondary-escape-and-reservoir-partition)

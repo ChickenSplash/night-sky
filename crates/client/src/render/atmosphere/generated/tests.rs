@@ -133,6 +133,25 @@ pub(crate) fn thick_air_on_ground() -> Planet {
         .expect("thick air on condensed ground")
 }
 
+/// A rocky world whose air is over a bar and extends past the thin-shell model.
+pub(crate) fn extended_rocky_air() -> Planet {
+    (0..400)
+        .flat_map(|i| {
+            space_simulation::system::generated_system(&format!("g13b6ffffcfeba.2.{i}"), [0.0; 3])
+                .unwrap()
+                .planets
+        })
+        .find(|p| {
+            !envelope(p)
+                && !deep_envelope(p)
+                && p.environment
+                    .as_ref()
+                    .and_then(|e| e.atmosphere.as_ref())
+                    .is_some_and(|a| a.pressure_pa > 1e5 && a.extended)
+        })
+        .expect("extended air on a rocky world")
+}
+
 #[test]
 fn generated_optics_come_from_the_result_and_unchecked_records_draw_no_air() {
     use space_simulation::system::atmosphere::optics::boundary::LowerBoundaryKind;
@@ -316,13 +335,7 @@ fn one_bar_reference_marks_an_envelope_boundary_not_solid_terrain() {
 
 #[test]
 fn rocky_boundary_and_bulk_envelope_descent_are_distinct_and_label_independent() {
-    let system =
-        space_simulation::system::generated_system("g13b6ffffcfeba.2.60", [0.0; 3]).unwrap();
-    let world = system
-        .planets
-        .iter()
-        .find(|p| p.id == "g13b6ffffcfeba.2.60/1")
-        .unwrap();
+    let world = &extended_rocky_air();
     assert!(!envelope(world));
     assert!(!deep_envelope(world));
     let air = atmosphere(world).unwrap();

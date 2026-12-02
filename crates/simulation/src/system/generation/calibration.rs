@@ -69,10 +69,13 @@ impl CoverageSample {
             if accessible > 0.0 {
                 record(format!("protected_fraction:{}", m.id()), protected / mass);
                 // Long-term escape spares the protected supply. Blow-off of
-                // an unbound steam column does not: all water exchanges.
+                // an unbound steam column does not: all water exchanges. Nor
+                // does photolysis of a bare planet's runaway steam.
+                let runaway = p.body.initial_result.record.surface == "rock"
+                    && retained.mass_kg(Material::Hydrogen) == 0.0;
                 assert!(
                     retained.mass_kg(m) >= protected * (1.0 - 1e-13)
-                        || (m == Material::Water && p.body.blowoff.mass_kg(m) > 0.0),
+                        || (m == Material::Water && (p.body.blowoff.mass_kg(m) > 0.0 || runaway)),
                     "{} {m:?}: protected material lost",
                     p.id()
                 );

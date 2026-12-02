@@ -262,13 +262,7 @@ mod tests {
 
     #[test]
     fn extended_rocky_boundary_uses_spherical_gravity_without_legacy_warning() {
-        let system =
-            space_simulation::system::generated_system("g13b6ffffcfeba.2.60", [0.0; 3]).unwrap();
-        let world = system
-            .planets
-            .iter()
-            .find(|p| p.id == "g13b6ffffcfeba.2.60/1")
-            .unwrap();
+        let world = &crate::render::atmosphere::generated::tests::extended_rocky_air();
         let mut info = Info::default();
         facts(&mut info, world.environment.as_ref());
         super::super::composition::facts(&mut info, world);

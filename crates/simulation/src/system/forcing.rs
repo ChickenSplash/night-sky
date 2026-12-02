@@ -49,7 +49,7 @@ impl Forcing {
             inputs,
             // Generation's physics and the structure table it reads. The
             // table's version covers the H/He resource it was built from.
-            model: "generation_physics_v5:structure_table_v4:surface_decision_v2".into(),
+            model: "generation_physics_v6:structure_table_v4:surface_decision_v2".into(),
         }
     }
 

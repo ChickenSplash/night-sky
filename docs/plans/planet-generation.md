@@ -1265,6 +1265,34 @@ Measured on a larger dump (1,024 systems per component,
   The count test asks for single stars with 1 or 2 planets again.
   `./scripts/check.sh` passes (421 client, 490 simulation tests).
 
+### Steam atmospheres dry out, 2 December 2026
+
+After item 7, 24% of all planets had air of 0.1 bar or more led by water
+vapour: hot rocky planets (median Teq 450 K, median age 9 Gyr, mostly
+around red dwarfs). Only 1e-5 of a planet's water could escape, so a runaway
+greenhouse kept its steam for ever. Venus shows the opposite: the steam is
+split by XUV and the hydrogen escapes.
+
+A bare planet whose own surface decision leaves no ocean, ice or frost now
+loses water to energy-limited hydrogen escape over its whole XUV history
+(nine kilograms of water per kilogram of hydrogen; the oxygen is assumed to
+oxidise the crust). An H/He envelope shields the water until it has gone.
+The physics revision key is now `generation_physics_v6`.
+
+| Measure (census, 12,351 planets) | Before | After |
+| --- | --- | --- |
+| Thick air (0.1 bar or more) led by H2O | 2,986 (24.2%) | 48 (0.4%) |
+| Led by N2 / CO2 | 1,046 / 216 | 1,594 / 515 |
+| Rocky planets with an ocean surface | 337 | 337 |
+| Hot (over 600 K) rocky worlds with 10 bar or more | not measured | 156 (N2 71, CO2 53, H2O 29) |
+
+- The remaining steam worlds are young (median 0.14 Gyr) or water-rich
+  (median 0.2% water), as expected, so steam stays in the variety targets.
+- A flat runaway limit of 282 W/m² was tried first; it dried 80 temperate
+  oceans the surface decision keeps, so the decision is the test instead.
+- Not done: abiotic oxygen atmospheres. The budgets allow no reactions, so
+  the oxygen left behind is not made into O2.
+
 ### Variety targets
 
 Realism must not flatten the population. Each G4 census reports the share of
