@@ -7,8 +7,9 @@ complete, 16 November 2026. Steps 4.4 and 4.5 are replaced by "Layers from
 the table" (decision of 16 November 2026), implemented 17 November 2026 with
 the swap deleted and checked in the game. G4 items 1 (gas loss), 2 (gas
 accretion), 3 (disc budget) and 4 (planet count) implemented 2 December 2026,
-with a tuning pass for the radius valley the same day; given a quick look in
-the game after item 4, not since. Items 5 to 8 are proposed.**
+with a tuning pass for the radius valley and a two-disc change for variety
+within systems the same day; given a quick look in the game after item 4, not
+since. Items 5 to 8 are proposed.**
 Current behaviour
 is described in [planetary systems](../simulation/planetary-systems.md) and the
 [composition guide](../simulation/planet-composition.md).
@@ -1086,7 +1087,79 @@ Census before and after (`data/tmp/g4-3-after-census.log`,
   compared; the cross-system route test starts four times farther from its
   planet and runs 60 s, because a route starting near a deep column and
   pointing across it stalled in the align stage. That stall is a route
-  weakness, not fixed here.
+  weakness, fixed in the two-disc change below.
+  `./scripts/check.sh` passes (421 client, 487 simulation tests).
+
+### Two discs: variety within a system, 2 December 2026
+
+Why: in the game, small stars showed only tiny planets and large stars
+several Jupiters, with little difference inside a system. A per-planet dump
+of the census (`planet_dump`, an ignored test) confirmed it:
+
+- **Systems were one size.** Planet masses in a host spread by 0.34 dex
+  (median), against differences of two decades between hosts.
+- **No Solar System analogues.** Of 430 Sun-like hosts, none had only
+  sub-2-Earth-mass planets inside the snow line plus a giant beyond. One
+  typical core served the whole disc, and the snow line raised it by at
+  most three.
+- **Heavy hosts were giant factories.** 59% of hosts over 1.5 solar masses
+  had two or more giants, 32% three or more.
+
+Changes (described in [the disc](../simulation/planet-composition.md#the-disc)):
+
+- Each disc has an inner and an outer budget. The inner share is uniform
+  0.02 to 0.7, standing for when an outer core dammed the solids drifting
+  in. Each side draws its own typical core.
+- The inner budget follows host mass to the 0.3 and metallicity to the half;
+  the outer one linearly, as before.
+- Beyond the snow line, typical cores grow as distance to the 3/4 before the
+  disc thins.
+- When the inner budget runs out, placement jumps to just beyond the snow
+  line rather than stopping.
+- Disc lifetime is divided by host mass above one solar mass.
+
+Census before and after (`data/tmp/g4-review-census.log`,
+`g4-4c-after-census.log`; dumps `g4-review-planets.tsv`, `g4-4c4-planets.tsv`).
+Inner planets are those over a twelfth of Earth's flux; a super-Earth system
+has an inner planet of at least 2 Earth masses.
+
+| Hosts of 0.5 to 1.5 solar masses | Before | After |
+| --- | --- | --- |
+| Terrestrial inside, giant outside | 0% | 4% |
+| Terrestrial only | 18% | 30% |
+| Super-Earths and a giant | 16% | 12% |
+| Super-Earths only | 34% | 22% |
+| No inner planets (cleared or evolved hosts) | 32% | 32% |
+| Mass spread within a host, p10 / p50 / p90 (dex) | 0.18 / 0.35 / 0.74 | 0.22 / 0.40 / 0.83 |
+
+- **Within a system:** spread up in every host band; under 0.5 solar masses
+  0.34 to 0.39 dex (p90 0.50 to 0.61). Inner planets still resemble each
+  other, which is what Kepler sees ("peas in a pod"); the difference now
+  comes across the snow line.
+- **Red dwarfs:** super-Earth systems 34% to 30%, systems where every planet
+  is under 0.1 Earth masses 11% to 7%. Median planet mass 0.43 to 0.33 Earth
+  masses, as more small outer bodies form.
+- **Giants:** hosts with one 3.1% / 22% / 73% to 3.5% / 20% / 36% by host
+  band; heavy hosts with two or more 59% to 23%.
+- **Radius valley:** kept. At 1 to 10 Earth fluxes, 105, 92, 122 planets in
+  the bins from 1.2 to 2.1 Earth radii, then 136, 118, 127 to 3.6 (was 86,
+  111, 157 at the dip).
+- **Counts:** 10,708 to 14,627 planets, median 7 per host. Hosts at the cap
+  of 14: 12 to 118 (6%), a pile-up to watch.
+- **Lost variety:** single stars with 1 or 2 planets, since a spent inner
+  disc no longer ends a system. Item 7's giant clearing is the physical
+  source of sparse systems; until then the count test asks for 3 or fewer.
+- **Classes:** rocky 4,903, sub-Neptune 4,269, metal-rich 2,424, water-rich
+  1,951, envelope world 871, gas giant 209.
+- **Route fix:** the route pilot braked for the sphere it was rounding
+  against its keep-clear radius, which its lagging nose grazes, so a ship
+  could crawl round a planet at a few km/s indefinitely. It now brakes for
+  that sphere against its hard exclusion. The two route tests are back to
+  their original start altitude and timing.
+- **Tests:** fixtures that named planets choose by property (thick air on
+  ground, a pair host with planets); the disc test checks inner and outer
+  budgets separately; one corruption check now sets an impossible
+  equilibrium temperature rather than adding 50 K.
   `./scripts/check.sh` passes (421 client, 487 simulation tests).
 
 ### Variety targets

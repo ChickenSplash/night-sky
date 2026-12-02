@@ -289,13 +289,7 @@ mod tests {
 
     #[test]
     fn motivating_boundary_exports_pressure_height_and_model_limits() {
-        let system =
-            space_simulation::system::generated_system("g13b6ffffcfeba.2.339", [0.0; 3]).unwrap();
-        let world = system
-            .planets
-            .iter()
-            .find(|p| p.id.ends_with("/1"))
-            .unwrap();
+        let world = crate::render::atmosphere::generated::tests::thick_air_on_ground();
         let mut info = Info::default();
         facts(&mut info, world.environment.as_ref());
         assert!(info.rows().any(

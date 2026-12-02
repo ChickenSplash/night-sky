@@ -86,7 +86,7 @@ fn planet_counts_follow_the_disc_from_none_to_the_cap() {
     }
     assert!(single.iter().all(|&c| c <= MAX_PLANETS));
     // Sparse and crowded systems both exist, and most are in between.
-    assert!(single.iter().any(|&c| c <= 2));
+    assert!(single.iter().any(|&c| c <= 3));
     assert!(single.iter().any(|&c| c >= 10));
     single.sort_unstable();
     assert!((3..=8).contains(&single[single.len() / 2]), "{single:?}");

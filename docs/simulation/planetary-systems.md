@@ -32,9 +32,11 @@ The model generates plausible final systems; it does not simulate a gas disc
 accreting into planets. For each permitted host (a star or close pair):
 
 1. Establish the inner boundary, snow line and companion-imposed outer limit.
-2. Draw the host's [disc](planet-composition.md#the-disc): its solids, typical
-   core mass, orbit spacing, extent and lifetime. Propose orbits inside-out
-   until the solids, the disc's extent, the stable room or 14 planets run out.
+2. Draw the host's [disc](planet-composition.md#the-disc): its solids inside
+   and beyond the snow line, a typical core mass for each, orbit spacing,
+   extent and lifetime. Propose orbits inside-out, jumping to the snow line
+   when the inner solids run out, until the outer solids, the disc's extent,
+   the stable room or 14 planets run out.
 3. Draw heavy-material mass/fractions and gas acquisition at the proposed orbit.
    Scale all allocations together to respect the host-mass cap.
 4. Draw eccentricity, inclination, orbital orientation and phase.

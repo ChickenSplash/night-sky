@@ -656,9 +656,7 @@ fn a_route_to_another_system_flies_through_the_command_path() {
     use space_simulation::{craft::voyage, galaxy::neighbourhood};
     let mut app = app();
     let (system, page, planet) = planet_system();
-    // Well clear of the planet: this test is about the crossing, and a route
-    // that starts near a deep column pointing across it can stall lining up.
-    let altitude_km = 4.0 * navigation_altitude_km(&system, &planet);
+    let altitude_km = navigation_altitude_km(&system, &planet);
     send(
         &mut app,
         UiCommand::SpawnShip {
@@ -707,8 +705,7 @@ fn a_route_to_another_system_flies_through_the_command_path() {
         super::readout(fleet, fleet.craft[0].craft.seconds())["craft"][0]["route"].clone()
     };
     assert_eq!(readout(&app)["stage"], "plotting");
-    // Longer than the 20 s asked for: bending round the planet runs it late.
-    for _ in 0..(60.0 / STEP_SECONDS) as usize {
+    for _ in 0..(25.0 / STEP_SECONDS) as usize {
         app.world_mut().resource_mut::<Clock>().0.seconds += STEP_SECONDS;
         app.update();
     }

@@ -251,6 +251,80 @@ impl GasLoss {
     }
 }
 
+/// What kind of system each host has, by host mass band: whether its planets
+/// inside the snow line (more than about a twelfth of Earth's flux) include
+/// one of at least 2 Earth masses, and whether it has a gas giant. Also the
+/// spread of planet masses within a host, in dex.
+#[derive(Default)]
+struct Architecture {
+    kinds: [BTreeMap<&'static str, usize>; 3],
+    spread: [Vec<f64>; 3],
+}
+
+impl Architecture {
+    const INNER_FLUX: f64 = 0.085;
+    const BANDS: [&'static str; 3] = ["<0.5", "0.5-1.5", ">=1.5"];
+
+    fn add(&mut self, system: &crate::star::multiple::Bodies) {
+        let mut hosts = BTreeMap::<&str, Vec<&Hosted>>::new();
+        for p in &system.planets {
+            hosts.entry(&p.host).or_default().push(p);
+        }
+        for (host, planets) in hosts {
+            let band = match system.mass(host) {
+                m if m < 0.5 => 0,
+                m if m < 1.5 => 1,
+                _ => 2,
+            };
+            let inner: Vec<_> = planets
+                .iter()
+                .filter(|p| {
+                    p.environment.as_ref().unwrap().irradiation_w_m2 / 1361.0 > Self::INNER_FLUX
+                })
+                .collect();
+            let giant = planets
+                .iter()
+                .any(|p| p.body.physical().h_he_mass_fraction >= 0.5);
+            let kind = match (
+                inner.is_empty(),
+                inner.iter().any(|p| p.body.mass_earth >= 2.0),
+                giant,
+            ) {
+                (true, _, _) => "no inner planets",
+                (false, true, false) => "super-Earths",
+                (false, true, true) => "super-Earths and giant",
+                (false, false, false) => "terrestrial",
+                (false, false, true) => "terrestrial and giant",
+            };
+            *self.kinds[band].entry(kind).or_default() += 1;
+            let logs: Vec<_> = planets.iter().map(|p| p.body.mass_earth.log10()).collect();
+            let mean = logs.iter().sum::<f64>() / logs.len() as f64;
+            self.spread[band].push(
+                (logs.iter().map(|l| (l - mean).powi(2)).sum::<f64>() / logs.len() as f64).sqrt(),
+            );
+        }
+    }
+
+    fn report(&mut self) {
+        for (band, name) in Self::BANDS.into_iter().enumerate() {
+            let n = self.spread[band].len();
+            let spread = &mut self.spread[band];
+            spread.sort_by(f64::total_cmp);
+            let shares: Vec<_> = self.kinds[band]
+                .iter()
+                .map(|(kind, count)| format!("{kind} {:.2}", *count as f64 / n as f64))
+                .collect();
+            eprintln!(
+                "architecture host:{name}: n={n} [{}] mass spread within host dex p10/p50/p90=[{:.2}, {:.2}, {:.2}]",
+                shares.join(", "),
+                spread[n / 10],
+                spread[n / 2],
+                spread[n * 9 / 10]
+            );
+        }
+    }
+}
+
 fn wire(p: &Hosted) -> Planet {
     physical::export_planet(p.clone(), 0, p.id(), None)
 }
@@ -312,6 +386,7 @@ fn deterministic_population_census() {
     let mut host_counts = [[0usize; MAX_PLANETS as usize + 1]; 3];
     let mut host_heavy: [Vec<f64>; 3] = Default::default();
     let mut host_giants = [0usize; 3];
+    let mut architecture = Architecture::default();
     for component in Component::ALL {
         for index in 0..SYSTEMS_PER_COMPONENT {
             let key = format!("composition-calibration:{component:?}:{index}");
@@ -335,6 +410,7 @@ fn deterministic_population_census() {
                         .any(|b| b.physical().h_he_mass_fraction >= 0.5),
                 );
             }
+            architecture.add(&system);
             for p in &system.planets {
                 check(p);
                 coverage.add(p);
@@ -418,6 +494,7 @@ fn deterministic_population_census() {
         );
     }
     gas_loss.report();
+    architecture.report();
     assert_eq!(coverage.planets, coverage.protected_secondary);
     for (name, sample) in &samples {
         sample.report(name);

@@ -197,4 +197,4 @@ fn rebase(air: Air, condensed_ratio: f32) -> (Air, bool) {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

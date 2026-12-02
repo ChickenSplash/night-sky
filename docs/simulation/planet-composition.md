@@ -2855,10 +2855,12 @@ The deterministic calibration census and its limits are recorded below.
 
 `generation/materials.rs` isolates tunable population heuristics. These are not
 observationally fitted disc-accretion models. For proposed formation distance
-`x=a/snow`, ice availability is `I=x⁴/(1+x⁴)` and feeding factor is
-`(1+2I)/(1+(x/5)²)`. Heavy mass is the disc's typical core mass times feeding
-times a log-uniform 0.25–4, capped by the solids the disc has left (see
-[the disc](#the-disc)). Water is `I × uniform(0.05,0.6)` of heavy mass; secondary
+`x=a/snow`, ice availability is `I=x⁴/(1+x⁴)`. The local typical core
+blends the disc's inner and outer typical cores as `inner^(1−I) × outer^I`,
+times `max(x,1)^0.75/(1+(x/5)²)`: beyond the snow line the mass a core reaches
+before it stops drawing in solids grows with distance, until the disc thins.
+Heavy mass is that typical core times a log-uniform 0.25–4, capped by what is
+left of the budget on its side of the snow line (see [the disc](#the-disc)). Water is `I × uniform(0.05,0.6)` of heavy mass; secondary
 molecules together take a log-uniform 1e-7–0.003 share. The remainder is metal
 and silicate, with metal taking 15–70% of rock. Secondary material is 98% split
 between CO₂ and N₂ (5–90% CO₂ share), 1% CH₄ and 1% Ar. No free O₂ is drawn.
@@ -2876,22 +2878,40 @@ neighbours resemble each other and the planet count is an outcome.
 | Quantity | Draw |
 | --- | --- |
 | Metallicity [Fe/H] | Normal about the birth component's mean, minus 0.03 dex per Gyr of age beyond 4.5: nucleus and nuclear disc +0.15 ± 0.3, arms +0.05 ± 0.15, thin disc 0 ± 0.2, bulge 0 ± 0.4, thick disc −0.6 ± 0.3, halo −1.5 ± 0.5. Clamped to −2.5…+0.5 |
-| Solids | `30 M⊕ × min(M_host, 2) × 10^([Fe/H] + 0.3 N)`, `N` standard normal |
-| Typical core | Solids × log-uniform 0.05–0.25: many small planets or a few large. One planet then sits within a factor of four of it, so a system mixes sizes |
+| Base | `30 M⊕ × 10^(0.3 N)`, `N` standard normal |
+| Inner share | Uniform 0.02–0.7: the solids that drift inside the snow line before an outer core dams them |
+| Outer solids | Base × (1 − share) × `min(M_host, 2)` × `10^[Fe/H]` |
+| Inner solids | Base × share × `min(M_host, 2)^0.3` × `10^(0.5 [Fe/H])` |
+| Typical cores | Each side's solids × its own log-uniform 0.05–0.25: many small planets or a few large. One planet then sits within a factor of four of its local typical core, so a system mixes sizes |
 | Spacing | Typical ratio of neighbouring orbits, log-uniform 1.25–2.8, with ±17% per pair |
 | Extent | Snow line × log-uniform 4–60 |
-| Lifetime | Log-uniform 1–10 Myr (gas accretion) |
+| Lifetime | Log-uniform 1–10 Myr, divided by the host's mass above one solar mass (gas accretion) |
 
-Planets are proposed outward. Each takes its heavy mass from the solids left;
-placement stops when under a Pluto mass (0.0022 Earth masses) remains or would
-be drawn, when the next orbit lies beyond the disc's extent, the companion
-limit or 1,000 AU, or at 14 planets. Hill spacing can still push an orbit
+The two budgets give systems their shape:
+
+- **Inner and outer differ.** A small inner share leaves a few Mercury- to
+  Earth-mass planets inside the snow line and giant cores beyond, as in the
+  Solar System; a large one makes a chain of super-Earths or sub-Neptunes
+  (Lambrechts et al. 2019). Cores beyond the snow line are typically several
+  times heavier than inside it.
+- **Host mass and metallicity act mostly on the outer disc.** Close-in
+  planets carry about the same heavy mass round M dwarfs as round Sun-like
+  stars and are still found round metal-poor stars (Mulders, Pascucci and
+  Apai 2015; Petigura et al. 2018), while giants need massive, metal-rich
+  discs. Heavier stars' discs disperse sooner, which limits their giants.
+
+Planets are proposed outward. Each takes its heavy mass from what is left of
+the budget on its side of the snow line. When the inner budget runs out, the
+next planet is placed just beyond the snow line (a gap like the asteroid
+belt's) and draws from the outer budget. Placement stops when under a Pluto
+mass (0.0022 Earth masses) of the outer budget remains or would be drawn,
+when the next orbit lies beyond the disc's extent, the companion limit or
+1,000 AU, or at 14 planets. Hill spacing can still push an orbit
 outward from where it was proposed. Systems with spacing under 1.45 are
 dynamically cold (low eccentricity and inclination) and half of them are
 resonant chains.
 
-Not modelled: migration, pebble or planetesimal accretion as processes, disc
-gaps, and any link from metallicity to the planets' own metal share (a later
+Not modelled: migration, pebble or planetesimal accretion as processes, and any link from metallicity to the planets' own metal share (a later
 step). The metallicity is not yet stored on the star or shown in the inspector.
 
 **Gas accretion.** A core gathers gas only as fast as its envelope can cool, so

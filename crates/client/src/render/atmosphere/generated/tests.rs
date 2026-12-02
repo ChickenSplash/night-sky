@@ -112,19 +112,31 @@ fn wire_derived_values_are_recomputed_and_invalid_inputs_do_not_reach_gpu() {
     assert!(for_planet(&planet(Gas::Nitrogen), false, None, f64::INFINITY).is_none());
 }
 
-fn generated(system: &str, id: &str) -> Planet {
-    space_simulation::system::generated_system(system, [0.0; 3])
-        .unwrap()
-        .planets
-        .into_iter()
-        .find(|p| p.id == id)
-        .unwrap()
+/// The first generated world with over 100 bar of air on condensed ground,
+/// chosen by property so a change to formation does not strand the tests.
+pub(crate) fn thick_air_on_ground() -> Planet {
+    (0..400)
+        .flat_map(|i| {
+            space_simulation::system::generated_system(&format!("g13b6ffffcfeba.2.{i}"), [0.0; 3])
+                .unwrap()
+                .planets
+        })
+        .find(|p| {
+            !envelope(p)
+                && p.environment
+                    .as_ref()
+                    .and_then(|e| e.atmosphere.as_ref())
+                    .is_some_and(|a| {
+                        a.reference_level == AtmosphereReference::Surface && a.pressure_pa > 100e5
+                    })
+        })
+        .expect("thick air on condensed ground")
 }
 
 #[test]
 fn generated_optics_come_from_the_result_and_unchecked_records_draw_no_air() {
     use space_simulation::system::atmosphere::optics::boundary::LowerBoundaryKind;
-    let world = generated("g13b6ffffcfeba.2.339", "g13b6ffffcfeba.2.339/1");
+    let world = thick_air_on_ground();
     let facts = &world.initial_result.as_ref().unwrap().record.physical;
     let column = optical_column(&world).unwrap();
     assert_eq!(column.reference.radius_m, facts.reference_radius_m);
@@ -208,13 +220,7 @@ fn dense_boundary_pressure_changes_optics_and_preserves_the_upper_column() {
 
 #[test]
 fn motivating_generated_boundary_reaches_renderer_and_is_not_an_envelope_proxy() {
-    let system =
-        space_simulation::system::generated_system("g13b6ffffcfeba.2.339", [0.0; 3]).unwrap();
-    let world = system
-        .planets
-        .iter()
-        .find(|p| p.id.ends_with("/2"))
-        .unwrap();
+    let world = &thick_air_on_ground();
     let data = world
         .environment
         .as_ref()

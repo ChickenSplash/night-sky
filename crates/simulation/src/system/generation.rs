@@ -206,11 +206,12 @@ pub(crate) fn system_within(
     let tight = disc.spacing < 1.45;
     let chain = tight && rng.chance(0.5);
     let limit_au = limit_au.min(MAX_SYSTEM_APOAPSIS_AU);
-    let mut remaining = disc.solids_earth;
+    // Inside and beyond the snow line, each its own budget.
+    let mut remaining = [disc.inner_solids_earth, disc.solids_earth];
     let mut bodies: Vec<Body> = Vec::new();
     while bodies.len() < MAX_PLANETS as usize {
         let previous = bodies.last();
-        let tentative = match previous {
+        let mut tentative = match previous {
             Some(p) => p.orbit.semi_major_au * disc.spacing * rng.log_range(0.85, 1.18),
             None => (rng.log_range(0.04, 0.4) * light.max(0.1))
                 .max(formed.inner_au * rng.range(1.0, 1.4)),
@@ -218,8 +219,21 @@ pub(crate) fn system_within(
         if tentative > disc.edge_au && previous.is_some() {
             break;
         }
-        let Some(budget) = materials::draw(&mut rng, tentative, snow, mass_solar, &disc, remaining)
-        else {
+        let mut budget = materials::draw(
+            &mut rng,
+            tentative,
+            snow,
+            mass_solar,
+            &disc,
+            remaining[usize::from(tentative >= snow)],
+        );
+        if budget.is_none() && tentative < snow {
+            // The inner disc is spent: a gap, like the asteroid belt, then
+            // the outer disc's planets from just beyond the snow line.
+            tentative = tentative.max(snow * rng.log_range(1.0, 1.6));
+            budget = materials::draw(&mut rng, tentative, snow, mass_solar, &disc, remaining[1]);
+        }
+        let Some(budget) = budget else {
             break;
         };
         let mass = budget.retained().total_mass_kg() / EARTH_MASS_KG;
@@ -308,7 +322,8 @@ pub(crate) fn system_within(
             + budget
                 .source()
                 .mass_kg(super::composition::Material::Helium);
-        remaining -= (budget.source().total_mass_kg() - light_kg) / EARTH_MASS_KG;
+        remaining[usize::from(tentative >= snow)] -=
+            (budget.source().total_mass_kg() - light_kg) / EARTH_MASS_KG;
         bodies.push(Body {
             spin: Spin::default(),
             orbit,

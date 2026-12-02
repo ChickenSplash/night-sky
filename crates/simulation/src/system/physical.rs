@@ -160,7 +160,16 @@ mod tests {
             |p| p.mass_earth *= 1.0 + 1e-9,
             |p| *p.inertia_factor.as_mut().unwrap() *= 1.0 + 1e-9,
             |p| p.initial_result = None,
-            |p| p.environment.as_mut().unwrap().equilibrium_temperature_k += 50.0,
+            // Hotter than its own boundary, however warm the greenhouse.
+            |p| {
+                let boundary = p
+                    .initial_result
+                    .as_ref()
+                    .unwrap()
+                    .record
+                    .surface_temperature_k;
+                p.environment.as_mut().unwrap().equilibrium_temperature_k = 2.0 * boundary + 50.0;
+            },
             |p| p.environment.as_mut().unwrap().atmosphere = None,
             |p| {
                 let air = p.environment.as_mut().unwrap().atmosphere.as_mut().unwrap();

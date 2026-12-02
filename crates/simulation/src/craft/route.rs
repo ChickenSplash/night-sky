@@ -744,8 +744,22 @@ impl Craft {
             let velocity = DVec3::from_array(state.velocity) + bubble_velocity;
             turn = wrap::edge_turn(obstacle, from, velocity, aim.direction);
         }
-        // Heading into a sphere, leave time to turn away and slow down.
-        if let Some(gap) = wrap::impact(&obstacles, from, nose) {
+        // Heading into a sphere, leave time to turn away and slow down. The
+        // one being rounded is steered along its edge, and a nose that lags
+        // the turn grazes it: brake for that one only short of its hard
+        // exclusion, or the ship crawls round it.
+        let ahead: Vec<_> = obstacles
+            .iter()
+            .enumerate()
+            .map(|(i, o)| {
+                let mut o = o.clone();
+                if Some(i) == aim.around {
+                    o.clear_m = o.exclusion_m;
+                }
+                o
+            })
+            .collect();
+        if let Some(gap) = wrap::impact(&ahead, from, nose) {
             speed = speed.min(gap / IMPACT_SECONDS);
         }
         let bubble = aim.direction * speed + drift;

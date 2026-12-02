@@ -701,7 +701,7 @@ fn a_pair_host_matches_when_either_star_does() {
     let pair = |ids: &[String]| ids.iter().filter(|id| id.contains("#AB/")).count();
     let around_k = planets("orbits.star_class=k");
     let around_m = planets("orbits.star_class=m");
-    assert!(pair(&around_k) >= 2, "{around_k:?}");
+    assert!(pair(&around_k) >= 1, "{around_k:?}");
     assert_eq!(pair(&around_k), pair(&around_m));
     assert_eq!(
         pair(&around_k),

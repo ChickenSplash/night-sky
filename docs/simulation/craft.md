@@ -480,7 +480,10 @@ itself, so replays and servers run it from the same inputs.
     The lead then uses the tangent's own turn rate, not the line of sight's.
   - **Impact slowdown:** heading into a sphere it is outside of, speed is
     capped to the gap over 1.7 s (pointing's response plus the speed ramp),
-    so a late turn never cuts into it.
+    so a late turn never cuts into it. For the sphere being rounded the gap
+    is measured to its hard exclusion, not its keep-clear radius: the nose
+    lags the tangent it steers for and grazes the keep-clear sphere, which
+    otherwise held the ship to a few km/s round it indefinitely.
   - **Timing:** at plotting and once a second, the trip is measured along
     the wrapped path (tangents and arcs round spheres frozen where they are
     now), and τ is fitted to the time left after the bends. A bend of turn θ

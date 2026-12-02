@@ -28,6 +28,18 @@ pub const SOLIDS_EARTH: f64 = 30.0;
 pub const SOLIDS_HOST_CAP_SOLAR: f64 = 2.0;
 /// Scatter in that budget between discs of the same star and metallicity, in dex.
 pub const SOLIDS_SCATTER_DEX: f64 = 0.3;
+/// Share of the solids that drift inside the snow line before an outer core
+/// grows heavy enough to dam them, uniform as the time it does so is: a few
+/// Earth masses of rock as in the Solar System, or most of the budget and a
+/// chain of super-Earths.
+pub const INNER_SHARE: [f64; 2] = [0.02, 0.7];
+/// How the inner budget follows metallicity, against one for the outer: small
+/// planets are found round metal-poor stars, giants seldom are.
+pub const INNER_METALLICITY_EXPONENT: f64 = 0.5;
+/// How the inner budget follows host mass, against one for the outer: the
+/// heavy mass in close-in planets is nearly the same round M dwarfs as round
+/// Sun-like stars (Mulders, Pascucci and Apai 2015).
+pub const INNER_HOST_EXPONENT: f64 = 0.3;
 /// The typical core's share of the budget: many small planets or a few large.
 pub const CORE_SHARE: [f64; 2] = [0.05, 0.25];
 /// How far one planet's heavy mass may sit above or below its disc's typical core.
@@ -50,10 +62,14 @@ pub(crate) struct Birth {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Disc {
     pub lifetime_myr: f64,
-    /// Solids available to all the host's planets, in Earth masses.
+    /// Solids available beyond the snow line, in Earth masses.
     pub solids_earth: f64,
-    /// Typical core mass before the local feeding trend, in Earth masses.
+    /// Typical core mass beyond the snow line, in Earth masses.
     pub core_earth: f64,
+    /// Solids available inside the snow line, in Earth masses.
+    pub inner_solids_earth: f64,
+    /// Typical core mass inside the snow line, in Earth masses.
+    pub inner_core_earth: f64,
     /// Typical ratio between neighbouring orbits.
     pub spacing: f64,
     pub edge_au: f64,
@@ -81,8 +97,10 @@ impl Disc {
     pub fn reference() -> Self {
         Self {
             lifetime_myr: 3.0,
-            solids_earth: 40.0,
+            solids_earth: 30.0,
             core_earth: 3.0,
+            inner_solids_earth: 10.0,
+            inner_core_earth: 1.0,
             spacing: 1.6,
             edge_au: 100.0,
         }
@@ -90,19 +108,39 @@ impl Disc {
 
     pub fn draw(host: &str, host_mass: f64, snow_au: f64, birth: &Birth) -> Self {
         let mut rng = Rng::new(&format!("{host}:disc"));
-        let lifetime_myr = rng.log_range(DISC_LIFETIME_MYR[0], DISC_LIFETIME_MYR[1]);
+        // Heavier stars' discs disperse sooner.
+        let lifetime_myr =
+            rng.log_range(DISC_LIFETIME_MYR[0], DISC_LIFETIME_MYR[1]) / host_mass.max(1.0);
         let (mean, spread) = metallicity(birth);
         let metallicity_dex = (mean + spread * rng.normal()).clamp(-2.5, 0.5);
-        let solids_earth = SOLIDS_EARTH
-            * host_mass.min(SOLIDS_HOST_CAP_SOLAR)
-            * 10f64.powf(metallicity_dex + SOLIDS_SCATTER_DEX * rng.normal());
+        let host = host_mass.min(SOLIDS_HOST_CAP_SOLAR);
+        let base = SOLIDS_EARTH * 10f64.powf(SOLIDS_SCATTER_DEX * rng.normal());
+        let inner_share = rng.range(INNER_SHARE[0], INNER_SHARE[1]);
+        let solids_earth = base * host * (1.0 - inner_share) * 10f64.powf(metallicity_dex);
+        let inner_solids_earth = base
+            * host.powf(INNER_HOST_EXPONENT)
+            * inner_share
+            * 10f64.powf(INNER_METALLICITY_EXPONENT * metallicity_dex);
         Self {
             lifetime_myr,
             solids_earth,
             core_earth: solids_earth * rng.log_range(CORE_SHARE[0], CORE_SHARE[1]),
+            inner_solids_earth,
+            inner_core_earth: inner_solids_earth * rng.log_range(CORE_SHARE[0], CORE_SHARE[1]),
             spacing: rng.log_range(SPACING[0], SPACING[1]),
             edge_au: snow_au * rng.log_range(DISC_EDGE_SNOW[0], DISC_EDGE_SNOW[1]),
         }
+    }
+
+    /// Typical core at `x` snow-line distances: the inner disc's inside, the
+    /// outer disc's beyond, blended across the snow line as ice condenses.
+    /// Beyond it the mass a core can reach before it stops drawing in solids
+    /// grows as distance to the 3/4, until the disc thins past a few
+    /// snow-line distances.
+    pub fn typical_core(&self, x: f64) -> f64 {
+        let ice = x.powi(4) / (1.0 + x.powi(4));
+        self.inner_core_earth.powf(1.0 - ice) * self.core_earth.powf(ice) * x.max(1.0).powf(0.75)
+            / (1.0 + (x / 5.0).powi(2))
     }
 }
 
@@ -138,9 +176,8 @@ pub(super) fn draw(
     let disc_myr = disc.lifetime_myr;
     let x = distance_au / snow_au;
     let ice = x.powi(4) / (1.0 + x.powi(4));
-    let feeding = (1.0 + 2.0 * ice) / (1.0 + (x / 5.0).powi(2));
     // Neighbours grow from the same disc, so they resemble each other.
-    let heavy = (disc.core_earth * feeding * rng.log_range(1.0 / CORE_SCATTER, CORE_SCATTER))
+    let heavy = (disc.typical_core(x) * rng.log_range(1.0 / CORE_SCATTER, CORE_SCATTER))
         .min(remaining_earth);
     if heavy < LIGHTEST_PLANET_EARTH {
         return None;
@@ -435,22 +472,36 @@ mod tests {
 
     #[test]
     fn discs_scale_with_host_mass_and_metallicity_and_nothing_forms_from_scraps() {
+        // Median solids beyond and inside the snow line.
         let median = |host_mass: f64, component: Component| {
             let birth = Birth {
                 component,
                 age_gyr: 4.5,
             };
-            let mut solids: Vec<_> = (0..400)
-                .map(|n| Disc::draw(&format!("disc:{n}"), host_mass, 2.7, &birth).solids_earth)
+            let discs: Vec<_> = (0..400)
+                .map(|n| Disc::draw(&format!("disc:{n}"), host_mass, 2.7, &birth))
                 .collect();
-            solids.sort_by(f64::total_cmp);
-            solids[200]
+            let middle = |mut v: Vec<f64>| {
+                v.sort_by(f64::total_cmp);
+                v[200]
+            };
+            (
+                middle(discs.iter().map(|d| d.solids_earth).collect()),
+                middle(discs.iter().map(|d| d.inner_solids_earth).collect()),
+            )
         };
-        let sun = median(1.0, Component::ThinDisc);
-        assert!((20.0..45.0).contains(&sun), "{sun}");
-        assert!(median(0.2, Component::ThinDisc) < 0.3 * sun);
-        assert!(median(1.0, Component::Halo) < 0.1 * sun);
-        assert!(median(1.0, Component::Nucleus) > sun);
+        let (outer, inner) = median(1.0, Component::ThinDisc);
+        assert!((25.0..50.0).contains(&(outer + inner)), "{outer} {inner}");
+        assert!(inner < outer);
+        // Giants' material follows host mass and metallicity; close-in
+        // planets' material much less so.
+        let (dwarf_outer, dwarf_inner) = median(0.2, Component::ThinDisc);
+        assert!(dwarf_outer < 0.3 * outer);
+        assert!(dwarf_inner > 0.5 * inner);
+        let (halo_outer, halo_inner) = median(1.0, Component::Halo);
+        assert!(halo_outer < 0.1 * outer);
+        assert!(halo_inner > 0.1 * inner && halo_inner < 0.5 * inner);
+        assert!(median(1.0, Component::Nucleus).0 > outer);
         let scraps = draw(
             &mut Rng::new("scraps"),
             1.0,
