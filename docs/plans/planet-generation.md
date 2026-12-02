@@ -5,8 +5,9 @@
 **G1 and G2 complete, 14 November 2026. G3 steps 1 to 3 and 4.1 to 4.3
 complete, 16 November 2026. Steps 4.4 and 4.5 are replaced by "Layers from
 the table" (decision of 16 November 2026), implemented 17 November 2026 with
-the swap deleted and checked in the game. G4 item 1 (gas loss) implemented
-2 December 2026, not yet looked at in the game; items 2 to 8 are proposed.**
+the swap deleted and checked in the game. G4 items 1 (gas loss) and 2 (gas
+accretion) implemented 2 December 2026, not yet looked at in the game; items
+3 to 8 are proposed.**
 Current behaviour
 is described in [planetary systems](../simulation/planetary-systems.md) and the
 [composition guide](../simulation/planet-composition.md).
@@ -927,6 +928,54 @@ envelope" means source H/He of at least 0.1% of mass.
 - **Cost:** unchanged (census 4.8 s against 4.9 s).
 - Three test fixtures that named planets whose envelopes changed now name
   others. `./scripts/check.sh` passes (421 client, 484 simulation tests).
+
+### Item 2 result, gas accretion, 2 December 2026
+
+Implemented as described in
+[formation priors](../simulation/planet-composition.md#formation-priors-and-retained-structure):
+a cooling-limited gas ratio rising with core mass, disc lifetime and distance,
+running away to a disc-limited giant at a ratio of 0.5. The 5.5-decade
+log-uniform ratio is gone. One disc lifetime is drawn per host.
+
+Census after item 1 and after item 2 (19,440 and 19,443 planets,
+`data/tmp/g4-1-after-census.log`, `g4-2-after-census.log`). Orbits shift a
+little because spacing uses formation mass.
+
+| Class | After item 1 | After item 2 |
+| --- | --- | --- |
+| Rocky | 7,837 | 7,289 |
+| Metal-rich | 3,606 | 3,434 |
+| Water-rich | 3,454 | 3,169 |
+| Sub-Neptune | 3,253 | 3,845 |
+| Envelope world | 643 | 1,328 |
+| Gas giant | 647 | 378 |
+
+Planets per radius bin, in Earth radii, at 1 to 10 Earth fluxes:
+
+| Radius | 1 to 1.25 | 1.25 to 1.5 | 1.5 to 1.75 | 1.75 to 2 | 2 to 2.5 | 2.5 to 3 | 3 to 4 | 4 to 6 | Over 6 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| After item 1 | 212 | 149 | 118 | 116 | 103 | 59 | 82 | 44 | 161 |
+| After item 2 | 155 | 94 | 86 | 99 | 188 | 137 | 200 | 109 | 11 |
+
+- **Sub-Neptune peak: yes.** Planets of 2 to 4 Earth radii in that band rose
+  from 244 to 525, with a dip at 1.25 to 1.75 between them and the bare
+  super-Earths.
+- **Radius valley: shallow.** Per unit of log radius the dip is about a
+  quarter below the super-Earth side and a third below the sub-Neptune peak.
+  At 10 to 100 Earth fluxes it is weaker still (52 and 46 planets at 1.5 to 2
+  against 72 and 72 at 2 to 3). Core masses are still log-uniform, so there is
+  no pile of similar cores to split cleanly. Item 3 changes core masses.
+- **Giants:** fewer and better placed. Planets over 6 Earth radii above 10
+  Earth fluxes fell from 82 to 4, because the critical mass is high close in.
+  The heaviest is 1,377 Earth masses.
+- **Neptunes:** envelope worlds doubled, median 9.9 Earth masses.
+- **Lost variety:** suspended clouds in thin H/He columns, already rare after
+  item 1, are down to 7 planets in the census. Thin H/He over rock now mostly
+  either never forms or is stripped.
+- **Cost:** unchanged (census 4.8 s).
+- Test fixtures that named changed planets name others, and the voyage test
+  that climbs round a planet now reads that planet's own clearance.
+  `./scripts/check.sh` passes (421 client, 486 simulation tests).
 
 ### Variety targets
 

@@ -3,13 +3,49 @@ use super::*;
 use crate::system::composition::{Budget, Inventory, Material};
 use crate::units::EARTH_MASS_KG;
 
-/// Draw heavy material first, then a continuous gas-to-heavy acquisition ratio.
+/// Gas-to-core mass ratio of a 5 Earth-mass core after 1 Myr in the disc.
+pub const GAS_RATIO_REFERENCE: f64 = 0.06;
+/// How steeply a heavier core gathers more gas while it still cools slowly.
+pub const GAS_RATIO_CORE_EXPONENT: f64 = 1.7;
+/// Slow cooling-limited growth with time in the disc.
+pub const GAS_RATIO_TIME_EXPONENT: f64 = 0.4;
+/// Below this core mass the cooling law overstates the envelope.
+pub const LIGHT_CORE_EARTH: f64 = 2.0;
+/// An envelope about half the core's mass contracts under its own weight and
+/// accretion runs away. The core mass that reaches this is the critical mass.
+pub const RUNAWAY_GAS_RATIO: f64 = 0.5;
+/// Gas discs last a few million years. One lifetime is drawn per host.
+pub const DISC_LIFETIME_MYR: [f64; 2] = [1.0, 10.0];
+
+/// The gas disc's lifetime around one host, shared by all its planets.
+pub(super) fn disc_lifetime_myr(host: &str) -> f64 {
+    Rng::new(&format!("{host}:disc")).log_range(DISC_LIFETIME_MYR[0], DISC_LIFETIME_MYR[1])
+}
+
+/// Gas-to-heavy mass ratio from cooling-limited accretion: more for a heavier
+/// core, a longer-lived disc and colder, more distant gas. `scatter` stands for
+/// everything unmodelled (opacity, when the core formed), centred on one.
+/// At or above `RUNAWAY_GAS_RATIO` the planet runs away to a giant.
+pub(crate) fn gas_ratio(heavy_earth: f64, snow_distances: f64, disc_myr: f64, scatter: f64) -> f64 {
+    // A light core's pull barely reaches past its own surface, so it holds
+    // only a thin layer: a steeper fall below the cooling law's range.
+    let light = (heavy_earth / LIGHT_CORE_EARTH).min(1.0).powi(2);
+    GAS_RATIO_REFERENCE
+        * light
+        * (heavy_earth / 5.0).powf(GAS_RATIO_CORE_EXPONENT)
+        * disc_myr.powf(GAS_RATIO_TIME_EXPONENT)
+        * snow_distances.powf(0.4).clamp(0.3, 3.0)
+        * scatter
+}
+
+/// Draw heavy material first, then the gas its core could gather from the disc.
 /// Compact retries reduce feeding mass, not swap in named planet templates.
 pub(super) fn draw(
     rng: &mut Rng,
     distance_au: f64,
     snow_au: f64,
     host_mass: f64,
+    disc_myr: f64,
     compact: bool,
 ) -> Budget {
     let x = distance_au / snow_au;
@@ -54,9 +90,18 @@ pub(super) fn draw(
             - water * retention::accessible_fraction(Material::Water)
             - secondary * retention::accessible_fraction(Material::Nitrogen));
     let onset = ((protected_heavy - 0.1) / 0.1).clamp(0.0, 1.0);
-    let gas_ratio =
-        onset * (heavy / 5.0).powf(2.5) * rng.log_range(1e-4, 30.0) * host_mass.min(1.0)
-            / (1.0 + x / 20.0);
+    let cooling = gas_ratio(heavy, x, disc_myr, rng.log_range(1.0 / 3.0, 3.0));
+    // Past the critical mass the disc, not the core, sets the limit: anything
+    // from a Neptune caught as the gas left to a giant several times Jupiter.
+    // Lighter hosts have lighter discs.
+    let runaway =
+        (rng.log_range(1.0, 100.0) * host_mass.min(1.0) * disc_myr / 3.0).max(RUNAWAY_GAS_RATIO);
+    let gas_ratio = onset
+        * if cooling < RUNAWAY_GAS_RATIO {
+            cooling
+        } else {
+            runaway
+        };
     let gas_mass = (heavy * gas_ratio).min(3_900.0 - heavy);
     let gas = Inventory::new(&[
         (Material::Hydrogen, gas_mass * 0.75 * EARTH_MASS_KG),
@@ -204,6 +249,7 @@ mod tests {
                     x,
                     1.0,
                     mass,
+                    3.0,
                     compact,
                 )
             };
@@ -225,5 +271,59 @@ mod tests {
                 (left.source().total_mass_kg() / right.source().total_mass_kg() - 1.0).abs() < 1e-6
             );
         }
+    }
+
+    /// The core mass whose cooling-limited envelope reaches the runaway ratio.
+    fn critical_mass(snow_distances: f64, disc_myr: f64) -> f64 {
+        let (mut low, mut high) = (0.1, 1000.0_f64);
+        for _ in 0..60 {
+            let mid = (low * high).sqrt();
+            if gas_ratio(mid, snow_distances, disc_myr, 1.0) < RUNAWAY_GAS_RATIO {
+                low = mid;
+            } else {
+                high = mid;
+            }
+        }
+        low
+    }
+
+    #[test]
+    fn critical_core_mass_falls_with_distance_and_disc_lifetime() {
+        // Around ten Earth masses near the snow line, as core accretion expects.
+        assert!((8.0..16.0).contains(&critical_mass(1.0, 3.0)));
+        assert!(critical_mass(0.05, 3.0) > 1.5 * critical_mass(1.0, 3.0));
+        assert!(critical_mass(10.0, 3.0) < 0.7 * critical_mass(1.0, 3.0));
+        assert!(critical_mass(1.0, 10.0) < critical_mass(1.0, 1.0));
+        // A close-in super-Earth gathers a few percent, not a giant's share.
+        assert!((0.01..0.1).contains(&gas_ratio(5.0, 0.05, 3.0, 1.0)));
+    }
+
+    #[test]
+    fn cores_under_the_critical_mass_keep_modest_envelopes_and_heavier_ones_run_away() {
+        let (mut modest, mut giants) = (0, 0);
+        for seed in 0..2000 {
+            let budget = draw(
+                &mut Rng::new(&format!("accretion:{seed}")),
+                1.5,
+                1.0,
+                1.0,
+                3.0,
+                false,
+            );
+            let gas = budget.reservoir(Reservoir::Gas).total_mass_kg();
+            let heavy = budget.source().total_mass_kg() - gas;
+            if gas == 0.0 {
+                continue;
+            }
+            // Nothing lands between a contracting envelope and a runaway.
+            if gas / heavy < RUNAWAY_GAS_RATIO * (1.0 - 1e-12) {
+                modest += 1;
+                assert!(heavy / EARTH_MASS_KG < critical_mass(1.5, 3.0) * 3.0_f64.powf(1.0 / 1.7));
+            } else {
+                giants += 1;
+                assert!(heavy / EARTH_MASS_KG > critical_mass(1.5, 3.0) / 3.0_f64.powf(1.0 / 1.7));
+            }
+        }
+        assert!(modest > 3 * giants && giants > 20, "{modest} {giants}");
     }
 }

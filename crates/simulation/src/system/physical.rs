@@ -298,10 +298,10 @@ mod tests {
             system::{atmosphere::GasAtmosphere, galactic_bodies},
         };
         for (component, index, suffix) in [
-            (Component::ThinDisc, 40, "/7"),
-            (Component::Arms, 16, "#B/4"),
-            (Component::Arms, 27, "/7"),
-            (Component::Arms, 32, "/4"),
+            (Component::Nucleus, 115, "/6"),
+            (Component::Arms, 23, "/7"),
+            (Component::Arms, 112, "#B/3"),
+            (Component::Arms, 208, "#C/8"),
         ] {
             let key = format!("composition-calibration:{component:?}:{index}");
             let hosted = galactic_bodies(&key, component)

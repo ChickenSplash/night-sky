@@ -836,7 +836,19 @@ fn leaving_from_behind_a_planet_for_another_system_climbs_round_it() {
     let away = -(probe.basis().inverse()
         * (DVec3::from_array(candidate.position_pc) - DVec3::from_array(star.position_pc)))
     .normalize();
-    let altitude = 1.2 * planet.radius_m;
+    // Between the planet's exclusion and its keep-clear distance, wherever
+    // its air puts them.
+    let clearance = crate::system::clearance::Policy::default()
+        .planet(
+            home.field
+                .system()
+                .planets
+                .iter()
+                .find(|p| p.id == planet.id)
+                .unwrap(),
+        )
+        .unwrap();
+    let altitude = 0.5 * (clearance.exclusion_m + clearance.preferred_m);
     let at = DVec3::from_array(planet.state.position) + away * altitude;
     let mut voyage = in_system(&star, at.to_array());
     voyage.craft.orientation =
@@ -852,7 +864,7 @@ fn leaving_from_behind_a_planet_for_another_system_climbs_round_it() {
     let route = voyage.craft.route.as_ref().unwrap();
     assert_eq!(route.stage, Stage::Arrived, "{route:?}");
     // It starts inside the sphere and never sinks deeper.
-    let start = altitude / (crate::craft::route::KEEP_CLEAR * planet.radius_m);
+    let start = altitude / clearance.preferred_m;
     assert!(trip.nearest > 0.98 * start, "{trip:?}");
     assert!((trip.seconds - 30.0).abs() < 1.0, "{} s", trip.seconds);
 }

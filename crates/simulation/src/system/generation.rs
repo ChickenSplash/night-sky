@@ -217,6 +217,7 @@ fn generate_system(star: &str, formed: &Formation, compact: bool, limit_au: f64)
     let light = snow / 2.7;
     // A few systems form tight resonant chains, like TRAPPIST-1 or Kepler-223.
     let chain = !compact && rng.chance(0.12);
+    let disc_myr = materials::disc_lifetime_myr(star);
     let mut bodies: Vec<Body> = Vec::new();
     for _ in 0..host_planet_count(star) {
         let previous = bodies.last();
@@ -227,7 +228,7 @@ fn generate_system(star: &str, formed: &Formation, compact: bool, limit_au: f64)
             None => (rng.log_range(0.04, 0.4) * light.max(0.1))
                 .max(formed.inner_au * rng.range(1.0, 1.4)),
         };
-        let budget = materials::draw(&mut rng, tentative, snow, mass_solar, compact);
+        let budget = materials::draw(&mut rng, tentative, snow, mass_solar, disc_myr, compact);
         let mass = budget.retained().total_mass_kg() / EARTH_MASS_KG;
         let (e_sigma, i_sigma) = if compact {
             (0.015, 0.025)

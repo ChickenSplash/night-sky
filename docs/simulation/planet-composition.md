@@ -2865,15 +2865,41 @@ between CO₂ and N₂ (5–90% CO₂ share), 1% CH₄ and 1% Ar. No free O₂ i
 
 Heavy material starts in interior (rock/metal) or unresolved condensed volatiles
 (water/secondary molecules). This is an initial accounting allocation, not a
-solved phase state. H/He acquisition uses gas/heavy mass ratio
-`onset × (M_heavy/5)^2.5 × log_uniform(1e-4,30) × min(M_host,1)/(1+x/20)`.
-`onset=clamp((M_protected-0.1)/0.1,0,1)` smoothly excludes unsupported small-envelope
-bodies. `M_protected` subtracts all accessible water/secondary material from heavy
-mass, so subsequent escape cannot move a trace envelope below the 0.1 Earth-mass
-domain. This is a formation prior, not a post-loss mass clamp. Gas is 75% H₂ and
+solved phase state.
+
+**Gas accretion.** A core gathers gas only as fast as its envelope can cool, so
+the gas/heavy mass ratio follows a cooling-limited law (`materials::gas_ratio`):
+
+`0.06 × L × (M_heavy/5)^1.7 × τ^0.4 × clamp(x^0.4, 0.3, 3) × scatter`
+
+- `τ` is the gas disc's lifetime in Myr, log-uniform 1 to 10, drawn once per
+  host (`{host}:disc`) so neighbours share it.
+- The distance term gives colder, more distant gas a larger envelope.
+- `scatter` is log-uniform from a third to three, standing for opacity and
+  when the core formed.
+- `L = min(1, M_heavy/2)²` thins the envelope of a light core, whose pull
+  barely reaches past its surface. The cooling law itself holds only above
+  about two Earth masses.
+- `onset=clamp((M_protected-0.1)/0.1,0,1)` still excludes unsupported
+  small-envelope bodies. `M_protected` subtracts all accessible
+  water/secondary material from heavy mass, so subsequent escape cannot move a
+  trace envelope below the 0.1 Earth-mass domain.
+
+When the ratio reaches 0.5 the envelope contracts under its own weight and
+accretion **runs away**. The core mass at which that happens is the critical
+core mass: about 13 Earth masses at the snow line for a 3 Myr disc with no
+scatter, about 27 close in and 7 far out, lower for long-lived discs. A runaway
+planet's ratio is set by the disc instead:
+`max(0.5, log_uniform(1,100) × min(M_host,1) × τ/3)`, from a Neptune caught as
+the gas left to a giant of several Jupiter masses. Lighter hosts have lighter
+discs. Nothing is drawn between a contracting envelope and a runaway.
+
+These are formation priors, not a disc-accretion simulation: no migration, no
+gap opening, no competition between neighbours for gas, and the disc lifetime
+does not yet set the 3 Myr dispersal age used by [H/He loss](#hhe-loss).
+Gas is 75% H₂ and
 25% He by mass, limited to 3,900 minus heavy mass in
-Earth units, within the structure domain. Lower-mass hosts therefore acquire
-less gas at equal core/seed. All allocations are scaled together if formation
+Earth units, within the structure domain. All allocations are scaled together if formation
 mass exceeds 0.4% of current host mass. The recomputed sum is the source budget.
 
 The formation mass sets conservative Hill spacing. Two algebraic inequality

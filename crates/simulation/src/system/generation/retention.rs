@@ -415,6 +415,7 @@ mod tests {
                         location * 2.7,
                         2.7,
                         host,
+                        3.0,
                         false,
                     );
                     for (flux, loss, age) in [

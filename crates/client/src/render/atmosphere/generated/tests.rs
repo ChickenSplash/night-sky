@@ -213,7 +213,7 @@ fn motivating_generated_boundary_reaches_renderer_and_is_not_an_envelope_proxy()
     let world = system
         .planets
         .iter()
-        .find(|p| p.id.ends_with("/7"))
+        .find(|p| p.id.ends_with("/2"))
         .unwrap();
     let data = world
         .environment
