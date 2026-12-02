@@ -104,7 +104,7 @@ fn sizes_run_from_pluto_to_just_past_jupiter() {
     assert!((700.0..1_400.0).contains(&low), "smallest {low} km");
     // Warm giants are inflated by the layered envelope model's own heating,
     // and a hot gas-rich Neptune can be puffier still, down to the boil-off floor.
-    assert!((70_000.0..120_000.0).contains(&high), "largest {high} km");
+    assert!((70_000.0..130_000.0).contains(&high), "largest {high} km");
 }
 
 #[test]

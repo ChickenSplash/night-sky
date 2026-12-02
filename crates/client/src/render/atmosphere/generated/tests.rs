@@ -352,15 +352,15 @@ fn rocky_boundary_and_bulk_envelope_descent_are_distinct_and_label_independent()
     assert!(!envelope(&unresolved));
     assert!(!deep_envelope(&unresolved));
 
-    let giants =
-        space_simulation::system::generated_system("g13b6ffffdda21.2.0", [0.0; 3]).unwrap();
-    let mut giant = giants
-        .planets
-        .iter()
-        .find(|p| p.id.ends_with("/6"))
-        .unwrap()
-        .clone();
-    assert!(deep_envelope(&giant));
+    // The first deep envelope in a run of generated systems, by property.
+    let mut giant = (0..400)
+        .flat_map(|i| {
+            space_simulation::system::generated_system(&format!("g13b6ffffdda21.2.{i}"), [0.0; 3])
+                .unwrap()
+                .planets
+        })
+        .find(deep_envelope)
+        .expect("a deep envelope");
     giant.class = "Rocky planet".into();
     assert!(deep_envelope(&giant));
 }

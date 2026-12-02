@@ -2857,7 +2857,7 @@ The deterministic calibration census and its limits are recorded below.
 observationally fitted disc-accretion models. For proposed formation distance
 `x=a/snow`, ice availability is `I=x⁴/(1+x⁴)` and feeding factor is
 `(1+2I)/(1+(x/5)²)`. Heavy mass is the disc's typical core mass times feeding
-times a log-uniform 0.4–2.5, capped by the solids the disc has left (see
+times a log-uniform 0.25–4, capped by the solids the disc has left (see
 [the disc](#the-disc)). Water is `I × uniform(0.05,0.6)` of heavy mass; secondary
 molecules together take a log-uniform 1e-7–0.003 share. The remainder is metal
 and silicate, with metal taking 15–70% of rock. Secondary material is 98% split
@@ -2876,8 +2876,8 @@ neighbours resemble each other and the planet count is an outcome.
 | Quantity | Draw |
 | --- | --- |
 | Metallicity [Fe/H] | Normal about the birth component's mean, minus 0.03 dex per Gyr of age beyond 4.5: nucleus and nuclear disc +0.15 ± 0.3, arms +0.05 ± 0.15, thin disc 0 ± 0.2, bulge 0 ± 0.4, thick disc −0.6 ± 0.3, halo −1.5 ± 0.5. Clamped to −2.5…+0.5 |
-| Solids | `30 M⊕ × min(M_host, 2) × 10^([Fe/H] + 0.4 N)`, `N` standard normal |
-| Typical core | Solids × log-uniform 0.03–0.4: many small planets or a few large |
+| Solids | `30 M⊕ × min(M_host, 2) × 10^([Fe/H] + 0.3 N)`, `N` standard normal |
+| Typical core | Solids × log-uniform 0.05–0.25: many small planets or a few large. One planet then sits within a factor of four of it, so a system mixes sizes |
 | Spacing | Typical ratio of neighbouring orbits, log-uniform 1.25–2.8, with ±17% per pair |
 | Extent | Snow line × log-uniform 4–60 |
 | Lifetime | Log-uniform 1–10 Myr (gas accretion) |
@@ -2897,16 +2897,20 @@ step). The metallicity is not yet stored on the star or shown in the inspector.
 **Gas accretion.** A core gathers gas only as fast as its envelope can cool, so
 the gas/heavy mass ratio follows a cooling-limited law (`materials::gas_ratio`):
 
-`0.06 × L × (M_heavy/5)^1.7 × τ^0.4 × clamp(x^0.4, 0.3, 3) × scatter`
+`0.06 × L × (M_heavy/5)^p × τ^0.4 × clamp(x^0.4, 0.3, 3) × scatter`
 
 - `τ` is the gas disc's lifetime in Myr, log-uniform 1 to 10, drawn once per
   host (`{host}:disc`) so neighbours share it.
 - The distance term gives colder, more distant gas a larger envelope.
 - `scatter` is log-uniform from a third to three, standing for opacity and
   when the core formed.
-- `L = min(1, M_heavy/2)²` thins the envelope of a light core, whose pull
-  barely reaches past its surface. The cooling law itself holds only above
-  about two Earth masses.
+- `p` is 1.7 from 5 Earth masses up, the cooling law's steep rise towards
+  runaway, and 0.6 below. What a lighter core keeps once the disc has gone
+  depends only weakly on its mass: a few percent, not a trace. A steep fall
+  there forms envelopes of 0.1% to 1%, which sit at 1.5 to 2 Earth radii and
+  fill the radius valley.
+- `L = min(1, M_heavy/1.5)⁴` leaves a core under 1.5 Earth masses, whose pull
+  barely reaches past its surface, next to no gas.
 - `onset=clamp((M_protected-0.1)/0.1,0,1)` still excludes unsupported
   small-envelope bodies. `M_protected` subtracts all accessible
   water/secondary material from heavy mass, so subsequent escape cannot move a

@@ -263,20 +263,23 @@ mod tests {
 
     #[test]
     fn a_cold_water_planet_shows_its_ice_under_its_column_at_generation() {
-        let system =
-            crate::system::generated::generated_system("g3c0200000.2.32", [0.0; 3]).unwrap();
-        let planet = system
-            .planets
-            .iter()
-            .find(|p| p.id == "g3c0200000.2.32/5")
-            .unwrap();
+        // The first such planet in a run of generated systems, chosen by
+        // property so a change to formation does not strand the test.
+        let planet = (0..400)
+            .flat_map(|i| {
+                crate::system::generated::generated_system(&format!("g3c0200000.2.{i}"), [0.0; 3])
+                    .unwrap()
+                    .planets
+            })
+            .find(|p| {
+                let result = p.initial_result.as_ref().unwrap();
+                result.surface_knowledge == space_shared::SurfaceKnowledge::SolidPhase
+                    && result.record.surface == "ice"
+                    && result.record.surface_pressure_pa > 1e5
+            })
+            .expect("an ice surface under more than a bar");
+        let planet = &planet;
         let result = planet.initial_result.as_ref().unwrap();
-        assert_eq!(
-            result.surface_knowledge,
-            space_shared::SurfaceKnowledge::SolidPhase
-        );
-        assert_eq!(result.record.surface, "ice");
-        assert!(result.record.surface_pressure_pa > 1e5);
         let env = planet.environment.as_ref().unwrap();
         assert!(result.record.surface_temperature_k > env.equilibrium_temperature_k);
         let air = env.atmosphere.as_ref().unwrap();
@@ -297,28 +300,26 @@ mod tests {
             galaxy::Component,
             system::{atmosphere::GasAtmosphere, galactic_bodies},
         };
-        for (component, index, suffix) in [
-            (Component::Arms, 151, "/6"),
-            (Component::Arms, 184, "/6"),
-            (Component::Arms, 193, "/5"),
-            (Component::Arms, 217, "/4"),
-        ] {
-            let key = format!("composition-calibration:{component:?}:{index}");
-            let hosted = galactic_bodies(&key, component)
-                .planets
-                .into_iter()
-                .find(|p| p.id().ends_with(suffix))
-                .unwrap();
+        // Chosen by property, so a change to formation does not strand the test.
+        let cloudy: Vec<_> = (0..256)
+            .flat_map(|index| {
+                let key = format!("composition-calibration:Arms:{index}");
+                galactic_bodies(&key, Component::Arms).planets
+            })
+            .filter(|p| {
+                p.body.initial_result.surface_knowledge
+                    == space_shared::SurfaceKnowledge::GasReference
+                    && p.body
+                        .initial_result
+                        .record
+                        .layers
+                        .iter()
+                        .any(|l| l.phase_allocations.iter().any(|p| p.condensate_kg > 0.0))
+            })
+            .collect();
+        assert!(!cloudy.is_empty());
+        for hosted in cloudy {
             let result = &hosted.body.initial_result;
-            assert!(
-                result
-                    .record
-                    .layers
-                    .iter()
-                    .any(|l| l.phase_allocations.iter().any(|p| p.condensate_kg > 0.0)),
-                "{} clouds",
-                hosted.id()
-            );
             let air = hosted.environment.as_ref().unwrap().atmosphere.as_ref();
             let gas = GasAtmosphere::try_from(air.unwrap()).unwrap();
             OpticalColumn::from_result(result, &gas)

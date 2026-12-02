@@ -7,7 +7,8 @@ complete, 16 November 2026. Steps 4.4 and 4.5 are replaced by "Layers from
 the table" (decision of 16 November 2026), implemented 17 November 2026 with
 the swap deleted and checked in the game. G4 items 1 (gas loss), 2 (gas
 accretion), 3 (disc budget) and 4 (planet count) implemented 2 December 2026,
-not yet looked at in the game; items 5 to 8 are proposed.**
+with a tuning pass for the radius valley the same day; given a quick look in
+the game after item 4, not since. Items 5 to 8 are proposed.**
 Current behaviour
 is described in [planetary systems](../simulation/planetary-systems.md) and the
 [composition guide](../simulation/planet-composition.md).
@@ -1030,6 +1031,62 @@ Census after item 2 and after items 3 and 4 (1,792 systems,
   in substance: the arrival-velocity test allows one step of the star's
   gravity; one route test starts from the keep-clear distance and runs
   longer; the tidal-locking share may reach two thirds.
+  `./scripts/check.sh` passes (421 client, 487 simulation tests).
+
+### Radius valley tuning, 2 December 2026
+
+Why items 1 to 4 showed no valley, from a per-planet dump of the census:
+
+- **Stripping works.** Planets that lose their envelope land at 1.0 to 1.45
+  Earth radii.
+- **Thin envelopes at birth.** Cores of 1 to 4 Earth masses formed with 0.1%
+  to 2% gas, which is 1.5 to 2.1 Earth radii, and at 3 to 40 Earth fluxes
+  nothing removes it: 221 planets in the gap.
+- **The gap moves with flux,** from about 1.3 Earth radii at low flux to
+  about 1.8 at high, so one histogram over all planets blurs it.
+- **Uniform systems.** Planets in one system differed by 0.26 dex in heavy
+  mass and systems from each other by 0.83 dex, so a system was all small or
+  all large (also seen in the game), and at high flux few cores were heavy
+  enough to keep gas.
+
+Changes: the gas ratio rises as mass to the 0.6 below 5 Earth masses (1.7
+above, as before) and is cut as the fourth power below 1.5 Earth masses
+(was squared below 2); core share 0.05 to 0.25 (was 0.03 to 0.4); solids
+scatter 0.3 dex (was 0.4); a planet within a factor of 4 of its disc's
+typical core (was 2.5).
+
+Census before and after (`data/tmp/g4-3-after-census.log`,
+`g4-4b-after-census.log`; planets per bin of near-equal log radius, edges
+1.0, 1.2, 1.45, 1.75, 2.1, 2.5, 3.0 Earth radii):
+
+| Flux band (Earth fluxes) | Before | After |
+| --- | --- | --- |
+| 1 to 10 | steady fall, no dip | 120, 86, 111, 157, 124, 116 |
+| 10 to 100 | steady fall, no dip | 197, 95, 56, 55, 73, 66 |
+| 100 to 1,000 | steady fall | 63, 48, 25, 5, 7, 5 |
+
+- **Valley:** a dip at 1.2 to 1.45 Earth radii at low flux and a shallow one
+  at 1.45 to 2.1 at middle flux. At high flux there is a cliff and almost no
+  sub-Neptunes: too few cores of 5 Earth masses or more that close in.
+  Shallower than observed, and not yet a clear second peak.
+- **Systems:** spread within a host 0.33 dex, between hosts 0.77 dex (the
+  rest is metallicity and host mass). Sun-like hosts where half or more of
+  the planets are giants: 31 to 25.
+- **Counts:** 10,708 planets (was 11,459); hosts at the cap of 14: 68 to 12.
+- **Giants:** hosts with one 3.0% / 22% / 73% by host-mass band (was 3.1% /
+  19% / 73%). The excess round heavy stars is untouched.
+- **Classes:** rocky 3,879, sub-Neptune 3,112, metal-rich 1,998, water-rich
+  739, envelope world 727, gas giant 253.
+- **Still open:** halo systems average 0.03 Earth masses per planet, since
+  solids scale directly with metallicity; red dwarfs 0.6 to 1.0.
+- **Tests:** fixtures that named a planet now choose by property (ice
+  surface, suspended clouds, deep envelope). Changed in substance: the size
+  bound is 130,000 km (a Neptune at the boil-off floor round a luminous
+  star); the thin layer-list tolerance is one planet when fewer than 100 are
+  compared; the cross-system route test starts four times farther from its
+  planet and runs 60 s, because a route starting near a deep column and
+  pointing across it stalled in the align stage. That stall is a route
+  weakness, not fixed here.
   `./scripts/check.sh` passes (421 client, 487 simulation tests).
 
 ### Variety targets

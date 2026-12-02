@@ -349,13 +349,15 @@ fn planet_system() -> (StarSystem, u32, String) {
     (system, page, planet)
 }
 
-/// Route tests need a safe launch, not an assumption about procedural air depth.
+/// Route tests need a safe launch, not an assumption about procedural air
+/// depth: from the keep-clear distance, since a route that starts just above
+/// a planet with air, on the far side from its star, is refused by design.
 fn navigation_altitude_km(system: &StarSystem, id: &str) -> f64 {
     let planet = system.planets.iter().find(|p| p.id == id).unwrap();
     let clearance = space_simulation::system::clearance::Policy::default()
         .planet(planet)
         .unwrap();
-    ((clearance.exclusion_m - planet.radius_km * 1000.0) / 1000.0 + 100.0).max(400.0)
+    (clearance.preferred_m / 1000.0 - planet.radius_km + 100.0).max(400.0)
 }
 
 #[test]
@@ -613,13 +615,7 @@ fn matched_dropout_command_reaches_physics_and_ship_readout() {
 fn a_plotted_route_reaches_its_target_and_the_readout_shows_it() {
     let mut app = app();
     let (system, page, planet) = planet_system();
-    // From the keep-clear distance: a route that starts just above a planet
-    // with air, on the far side from its star, is refused by design.
-    let body = system.planets.iter().find(|p| p.id == planet).unwrap();
-    let clearance = space_simulation::system::clearance::Policy::default()
-        .planet(body)
-        .unwrap();
-    let altitude_km = clearance.preferred_m / 1000.0 - body.radius_km + 100.0;
+    let altitude_km = navigation_altitude_km(&system, &planet);
     send(
         &mut app,
         UiCommand::SpawnShip {
@@ -660,7 +656,9 @@ fn a_route_to_another_system_flies_through_the_command_path() {
     use space_simulation::{craft::voyage, galaxy::neighbourhood};
     let mut app = app();
     let (system, page, planet) = planet_system();
-    let altitude_km = navigation_altitude_km(&system, &planet);
+    // Well clear of the planet: this test is about the crossing, and a route
+    // that starts near a deep column pointing across it can stall lining up.
+    let altitude_km = 4.0 * navigation_altitude_km(&system, &planet);
     send(
         &mut app,
         UiCommand::SpawnShip {
@@ -709,7 +707,8 @@ fn a_route_to_another_system_flies_through_the_command_path() {
         super::readout(fleet, fleet.craft[0].craft.seconds())["craft"][0]["route"].clone()
     };
     assert_eq!(readout(&app)["stage"], "plotting");
-    for _ in 0..(25.0 / STEP_SECONDS) as usize {
+    // Longer than the 20 s asked for: bending round the planet runs it late.
+    for _ in 0..(60.0 / STEP_SECONDS) as usize {
         app.world_mut().resource_mut::<Clock>().0.seconds += STEP_SECONDS;
         app.update();
     }

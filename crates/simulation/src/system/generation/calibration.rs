@@ -199,7 +199,8 @@ struct GasLoss {
 
 impl GasLoss {
     const FLUX_EDGES: [f64; 4] = [1.0, 10.0, 100.0, 1000.0];
-    const RADIUS_EDGES: [f64; 9] = [1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0, 6.0];
+    // Near-even steps in log radius across the valley, so bins compare directly.
+    const RADIUS_EDGES: [f64; 9] = [1.0, 1.2, 1.45, 1.75, 2.1, 2.5, 3.0, 3.6, 6.0];
 
     fn add(&mut self, p: &Hosted) {
         let b = &p.body;
@@ -545,4 +546,49 @@ fn reverse_order_and_parallel_regeneration_preserve_complete_planets() {
             job.join().unwrap();
         }
     });
+}
+
+/// One row per census planet, for looking at whole systems offline:
+/// `NS_PLANET_DUMP=path cargo test --release planet_dump -- --ignored`.
+#[test]
+#[ignore = "writes a diagnostic file"]
+fn planet_dump() {
+    use std::fmt::Write as _;
+    let path = std::env::var("NS_PLANET_DUMP").expect("NS_PLANET_DUMP");
+    let mut out = String::from(
+        "system\tcomponent\thost\thost_mass\tindex\ta_au\tflux\tmass\theavy\tsource_hhe\thhe\twater\tradius\tclass\tage\n",
+    );
+    for component in Component::ALL {
+        for index in 0..SYSTEMS_PER_COMPONENT {
+            let key = format!("composition-calibration:{component:?}:{index}");
+            let system = galactic_bodies(&key, component);
+            for p in &system.planets {
+                let b = &p.body;
+                let env = p.environment.as_ref().unwrap();
+                let source = b.budget.source();
+                let light = |i: &crate::system::composition::Inventory| {
+                    i.mass_kg(Material::Hydrogen) + i.mass_kg(Material::Helium)
+                };
+                writeln!(
+                    out,
+                    "{key}\t{component:?}\t{}\t{:.4}\t{}\t{:.5}\t{:.5e}\t{:.5e}\t{:.5e}\t{:.4e}\t{:.4e}\t{:.4e}\t{:.4}\t{}\t{:.4}",
+                    p.host,
+                    system.mass(&p.host),
+                    p.index,
+                    b.orbit.semi_major_au,
+                    env.irradiation_w_m2 / 1361.0,
+                    b.mass_earth,
+                    (source.total_mass_kg() - light(source)) / EARTH_MASS_KG,
+                    light(source) / source.total_mass_kg(),
+                    b.physical().h_he_mass_fraction,
+                    b.budget.retained().mass_kg(Material::Water) / b.physical().retained_mass_kg,
+                    b.radius_km / EARTH_RADIUS_KM,
+                    b.class.name(),
+                    env.age_gyr,
+                )
+                .unwrap();
+            }
+        }
+    }
+    std::fs::write(path, out).unwrap();
 }

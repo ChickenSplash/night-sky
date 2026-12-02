@@ -836,7 +836,7 @@ fn generation_agreement() {
     let layers = &summary.layers;
     assert_eq!(layers.surface_changes, 0, "surface text changed");
     assert!(
-        layers.thin_sequence_changes * 100 <= rows.len(),
+        layers.thin_sequence_changes * 100 <= rows.len().max(100),
         "{} thin layer lists differ",
         layers.thin_sequence_changes
     );

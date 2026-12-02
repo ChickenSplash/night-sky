@@ -10,8 +10,12 @@ pub const GAS_RATIO_REFERENCE: f64 = 0.06;
 pub const GAS_RATIO_CORE_EXPONENT: f64 = 1.7;
 /// Slow cooling-limited growth with time in the disc.
 pub const GAS_RATIO_TIME_EXPONENT: f64 = 0.4;
-/// Below this core mass the cooling law overstates the envelope.
-pub const LIGHT_CORE_EARTH: f64 = 2.0;
+/// Under 5 Earth masses the envelope left once the disc has gone depends
+/// only weakly on core mass: a few percent, not the cooling law's steep fall.
+pub const GAS_RATIO_LIGHT_EXPONENT: f64 = 0.6;
+/// Below this core mass a core's pull barely reaches past its own surface
+/// and it holds next to no gas.
+pub const LIGHT_CORE_EARTH: f64 = 1.5;
 /// An envelope about half the core's mass contracts under its own weight and
 /// accretion runs away. The core mass that reaches this is the critical mass.
 pub const RUNAWAY_GAS_RATIO: f64 = 0.5;
@@ -23,9 +27,11 @@ pub const SOLIDS_EARTH: f64 = 30.0;
 /// Heavier stars clear their discs sooner, so the budget stops growing here.
 pub const SOLIDS_HOST_CAP_SOLAR: f64 = 2.0;
 /// Scatter in that budget between discs of the same star and metallicity, in dex.
-pub const SOLIDS_SCATTER_DEX: f64 = 0.4;
+pub const SOLIDS_SCATTER_DEX: f64 = 0.3;
 /// The typical core's share of the budget: many small planets or a few large.
-pub const CORE_SHARE: [f64; 2] = [0.03, 0.4];
+pub const CORE_SHARE: [f64; 2] = [0.05, 0.25];
+/// How far one planet's heavy mass may sit above or below its disc's typical core.
+pub const CORE_SCATTER: f64 = 4.0;
 /// Typical period-like spacing ratio of neighbours: tight chains to sparse systems.
 pub const SPACING: [f64; 2] = [1.25, 2.8];
 /// Where the planet-forming disc ends, in snow-line distances.
@@ -105,12 +111,15 @@ impl Disc {
 /// everything unmodelled (opacity, when the core formed), centred on one.
 /// At or above `RUNAWAY_GAS_RATIO` the planet runs away to a giant.
 pub(crate) fn gas_ratio(heavy_earth: f64, snow_distances: f64, disc_myr: f64, scatter: f64) -> f64 {
-    // A light core's pull barely reaches past its own surface, so it holds
-    // only a thin layer: a steeper fall below the cooling law's range.
-    let light = (heavy_earth / LIGHT_CORE_EARTH).min(1.0).powi(2);
+    let light = (heavy_earth / LIGHT_CORE_EARTH).min(1.0).powi(4);
+    let core = heavy_earth / 5.0;
     GAS_RATIO_REFERENCE
         * light
-        * (heavy_earth / 5.0).powf(GAS_RATIO_CORE_EXPONENT)
+        * core.powf(if core < 1.0 {
+            GAS_RATIO_LIGHT_EXPONENT
+        } else {
+            GAS_RATIO_CORE_EXPONENT
+        })
         * disc_myr.powf(GAS_RATIO_TIME_EXPONENT)
         * snow_distances.powf(0.4).clamp(0.3, 3.0)
         * scatter
@@ -131,7 +140,8 @@ pub(super) fn draw(
     let ice = x.powi(4) / (1.0 + x.powi(4));
     let feeding = (1.0 + 2.0 * ice) / (1.0 + (x / 5.0).powi(2));
     // Neighbours grow from the same disc, so they resemble each other.
-    let heavy = (disc.core_earth * feeding * rng.log_range(0.4, 2.5)).min(remaining_earth);
+    let heavy = (disc.core_earth * feeding * rng.log_range(1.0 / CORE_SCATTER, CORE_SCATTER))
+        .min(remaining_earth);
     if heavy < LIGHTEST_PLANET_EARTH {
         return None;
     }
