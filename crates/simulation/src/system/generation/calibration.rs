@@ -633,7 +633,7 @@ fn planet_dump() {
     use std::fmt::Write as _;
     let path = std::env::var("NS_PLANET_DUMP").expect("NS_PLANET_DUMP");
     let mut out = String::from(
-        "system\tcomponent\thost\thost_mass\tindex\ta_au\tflux\tmass\theavy\tsource_hhe\thhe\twater\tradius\tclass\tage\n",
+        "system\tcomponent\thost\thost_mass\tindex\ta_au\tflux\tmass\theavy\tsource_hhe\thhe\twater\tradius\tclass\tage\tteq\tsurface\tsurface_t\tbar\tgas\tgas_fraction\n",
     );
     for component in Component::ALL {
         for index in 0..SYSTEMS_PER_COMPONENT {
@@ -646,9 +646,14 @@ fn planet_dump() {
                 let light = |i: &crate::system::composition::Inventory| {
                     i.mass_kg(Material::Hydrogen) + i.mass_kg(Material::Helium)
                 };
+                let top = env.atmosphere.as_ref().and_then(|a| {
+                    a.gases
+                        .iter()
+                        .max_by(|x, y| x.mole_fraction.total_cmp(&y.mole_fraction))
+                });
                 writeln!(
                     out,
-                    "{key}\t{component:?}\t{}\t{:.4}\t{}\t{:.5}\t{:.5e}\t{:.5e}\t{:.5e}\t{:.4e}\t{:.4e}\t{:.4e}\t{:.4}\t{}\t{:.4}",
+                    "{key}\t{component:?}\t{}\t{:.4}\t{}\t{:.5}\t{:.5e}\t{:.5e}\t{:.5e}\t{:.4e}\t{:.4e}\t{:.4e}\t{:.4}\t{}\t{:.4}\t{:.1}\t{}\t{:.1}\t{:.4e}\t{}\t{:.3}",
                     p.host,
                     system.mass(&p.host),
                     p.index,
@@ -662,6 +667,12 @@ fn planet_dump() {
                     b.radius_km / EARTH_RADIUS_KM,
                     b.class.name(),
                     env.age_gyr,
+                    env.equilibrium_temperature_k,
+                    b.initial_result.record.surface,
+                    b.initial_result.record.surface_temperature_k,
+                    env.atmosphere.as_ref().map_or(0.0, |a| a.pressure_pa / 1e5),
+                    top.map_or("none", |g| g.gas.as_str()),
+                    top.map_or(0.0, |g| g.mole_fraction),
                 )
                 .unwrap();
             }

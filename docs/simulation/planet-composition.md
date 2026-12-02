@@ -2860,14 +2860,26 @@ blends the disc's inner and outer typical cores as `inner^(1−I) × outer^I`,
 times `max(x,1)^0.75/(1+(x/5)²)`: beyond the snow line the mass a core reaches
 before it stops drawing in solids grows with distance, until the disc thins.
 Heavy mass is that typical core times a log-uniform 0.25–4, capped by what is
-left of the budget on its side of the snow line (see [the disc](#the-disc)). Water is `I × uniform(0.05,0.6)` of heavy mass; secondary
-molecules together take a log-uniform 1e-7–0.003 share. The remainder is metal
+left of the budget on its side of the snow line (see [the disc](#the-disc)). Water is `I × uniform(0.05,0.6)` of heavy mass.
+
+Secondary molecules follow ice lines like water's, at 3, 10 and 15 snow-line
+distances for CO₂, CH₄ and N₂ (about 70, 30 and 22 K; Öberg, Murray-Clay and
+Bergin 2011), each condensing as `I_i=(x/x_i)⁴/(1+(x/x_i)⁴)`:
+
+- **Share of heavy mass:** log-uniform 1e-7–0.003 from rock, times
+  `1 + 10 × mean(I_i)`, capped at 0.003, the structure model's trace
+  allowance. The median rises about elevenfold from inside the CO₂ line to
+  beyond the N₂ line; the cap stops the top of the range rising.
+- **Mix by weight:** CO₂ `c + 2 I_CO₂`, N₂ `(1−c) + 2 I_N₂`, CH₄
+  `0.01 + I_CH₄`, Ar 1% of the total, with `c` uniform 0.05–0.9 for gas
+  outgassed from rock.
+- NH₃ and CO are not separate materials: CO goes with N₂, which freezes at
+  nearly the same temperature, and ammonia is not drawn. The remainder is metal
 and silicate. Metal's share of rock (the core mass fraction) is the disc's own
 share plus a normal spread of 0.03, clamped to 0.1–0.5, except for rare
 outliers: a stripped mantle like Mercury's (metal 0.5–0.8) with a chance of 2%,
 rising to 10% close in as `0.02 + 0.08/(1+(x/0.2)²)`, and an iron-poor body like
-the Moon (metal 0.02–0.15) with a chance of 2%. Secondary material is 98% split
-between CO₂ and N₂ (5–90% CO₂ share), 1% CH₄ and 1% Ar. No free O₂ is drawn.
+the Moon (metal 0.02–0.15) with a chance of 2%. No free O₂ is drawn.
 
 Heavy material starts in interior (rock/metal) or unresolved condensed volatiles
 (water/secondary molecules). This is an initial accounting allocation, not a

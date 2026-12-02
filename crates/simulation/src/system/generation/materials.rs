@@ -62,6 +62,18 @@ pub const ALPHA_ENHANCED_METAL_SHIFT: f64 = -0.06;
 pub const STRIPPED_MANTLE_CHANCE: [f64; 2] = [0.02, 0.1];
 /// Chance that a planet formed iron-poor, like the Moon from a mantle.
 pub const IRON_POOR_CHANCE: f64 = 0.02;
+/// Where CO₂, CH₄ and N₂ (with CO and argon) freeze in the disc, in
+/// snow-line distances: at about 70, 30 and 22 K against water's 170
+/// (rounded from Öberg, Murray-Clay and Bergin 2011).
+pub const ICE_LINES_SNOW: [f64; 3] = [3.0, 10.0, 15.0];
+/// Secondary volatiles' share of heavy mass from rock alone, log-uniform:
+/// up to about thirty Venus atmospheres' worth.
+pub const ROCK_VOLATILES: [f64; 2] = [1e-7, 3e-3];
+/// How far ices beyond their lines raise that share.
+pub const ICE_VOLATILE_GAIN: f64 = 10.0;
+/// Secondary volatiles stay within the structure model's passive trace
+/// allowance, 0.3% of heavy mass.
+pub const MAX_SECONDARY: f64 = 0.003;
 /// The smallest body counted as a planet, in Earth masses (about Pluto).
 pub const LIGHTEST_PLANET_EARTH: f64 = 0.0022;
 
@@ -218,9 +230,27 @@ pub(super) fn draw(
     } else {
         (disc.metal_share + METAL_SHARE_SPREAD[1] * rng.normal()).clamp(0.1, 0.5)
     };
-    let secondary = rng.log_range(1e-7, 0.003);
-    let co2_share = rng.range(0.05, 0.9);
-    let nitrogen_share = 1.0 - co2_share;
+    // Each ice condenses past its own line, as water does past the snow line.
+    let [co2_ice, methane_ice, nitrogen_ice] = ICE_LINES_SNOW.map(|line| {
+        let s = (x / line).powi(4);
+        s / (1.0 + s)
+    });
+    let ices = (co2_ice + methane_ice + nitrogen_ice) / 3.0;
+    let secondary = (rng.log_range(ROCK_VOLATILES[0], ROCK_VOLATILES[1])
+        * (1.0 + ICE_VOLATILE_GAIN * ices))
+        .min(MAX_SECONDARY);
+    // Outgassed from rock: CO₂ and N₂ in a varied ratio. Carried as ice:
+    // CO₂ first, then CH₄, then N₂ with argon.
+    let rock_co2 = rng.range(0.05, 0.9);
+    let weights = [
+        rock_co2 + 2.0 * co2_ice,
+        1.0 - rock_co2 + 2.0 * nitrogen_ice,
+        0.01 + methane_ice,
+        // Argon freezes with N2 and keeps about its share of the mix.
+        0.01 * (1.0 + 2.0 * co2_ice + 2.0 * nitrogen_ice + methane_ice),
+    ];
+    let total: f64 = weights.iter().sum();
+    let [co2_share, nitrogen_share, methane_share, argon_share] = weights.map(|w| w / total);
     let rock = 1.0 - water - secondary;
     let interior = Inventory::new(&[
         (Material::Metal, heavy * rock * metal * EARTH_MASS_KG),
@@ -234,14 +264,20 @@ pub(super) fn draw(
         (Material::Water, heavy * water * EARTH_MASS_KG),
         (
             Material::CarbonDioxide,
-            heavy * secondary * co2_share * 0.98 * EARTH_MASS_KG,
+            heavy * secondary * co2_share * EARTH_MASS_KG,
         ),
         (
             Material::Nitrogen,
-            heavy * secondary * nitrogen_share * 0.98 * EARTH_MASS_KG,
+            heavy * secondary * nitrogen_share * EARTH_MASS_KG,
         ),
-        (Material::Methane, heavy * secondary * 0.01 * EARTH_MASS_KG),
-        (Material::Argon, heavy * secondary * 0.01 * EARTH_MASS_KG),
+        (
+            Material::Methane,
+            heavy * secondary * methane_share * EARTH_MASS_KG,
+        ),
+        (
+            Material::Argon,
+            heavy * secondary * argon_share * EARTH_MASS_KG,
+        ),
     ])
     .unwrap();
     // Below 0.1 Earth masses the envelope structure model is unsupported.
@@ -593,5 +629,57 @@ mod tests {
                 / 400.0
         };
         assert!(mean(Component::ThickDisc) < mean(Component::ThinDisc) - 0.04);
+    }
+
+    #[test]
+    fn volatiles_rise_outward_and_change_with_the_ice_lines() {
+        // Median secondary share of heavy mass and mean share of each gas in
+        // it, at `x` snow-line distances.
+        let sample = |x: f64| {
+            let budgets: Vec<_> = (0..1000)
+                .filter_map(|n| {
+                    draw(
+                        &mut Rng::new(&format!("volatile:{n}")),
+                        x,
+                        1.0,
+                        1.0,
+                        &Disc::reference(),
+                        f64::INFINITY,
+                    )
+                })
+                .collect();
+            let gases = [
+                Material::CarbonDioxide,
+                Material::Nitrogen,
+                Material::Methane,
+                Material::Argon,
+            ];
+            let secondary = |b: &Budget| gases.map(|m| b.source().mass_kg(m)).iter().sum::<f64>();
+            let mut shares: Vec<_> = budgets
+                .iter()
+                .map(|b| {
+                    let gas = b.reservoir(Reservoir::Gas).total_mass_kg();
+                    secondary(b) / (b.source().total_mass_kg() - gas)
+                })
+                .collect();
+            shares.sort_by(f64::total_cmp);
+            let mix = gases.map(|m| {
+                budgets
+                    .iter()
+                    .map(|b| b.source().mass_kg(m) / secondary(b))
+                    .sum::<f64>()
+                    / budgets.len() as f64
+            });
+            (shares[shares.len() / 2], mix, shares[shares.len() - 1])
+        };
+        let (warm, warm_mix, warm_max) = sample(0.3);
+        let (co2, co2_mix, _) = sample(5.0);
+        let (cold, cold_mix, cold_max) = sample(40.0);
+        assert!(co2 > 3.0 * warm && cold > co2);
+        assert!(warm_max.max(cold_max) <= MAX_SECONDARY * (1.0 + 1e-9));
+        // Past the CO2 line CO2 leads; past the CH4 and N2 lines they rise.
+        assert!(co2_mix[0] > warm_mix[0]);
+        assert!(cold_mix[1] > co2_mix[1] && cold_mix[2] > 10.0 * warm_mix[2]);
+        assert!((0.5..2.0).contains(&(cold_mix[3] / warm_mix[3])));
     }
 }

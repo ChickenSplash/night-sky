@@ -8,8 +8,9 @@ the table" (decision of 16 November 2026), implemented 17 November 2026 with
 the swap deleted and checked in the game. G4 items 1 (gas loss), 2 (gas
 accretion), 3 (disc budget) and 4 (planet count) implemented 2 December 2026,
 with a tuning pass for the radius valley and a two-disc change for variety
-within systems and item 5 (refractory mix) the same day; given a quick look in
-the game after item 4, not since. Items 6 to 8 are proposed.**
+within systems and items 5 and 6 (refractory and volatile mix) the same day;
+given a quick look in the game after item 4, not since. Items 7 and 8 are
+proposed.**
 Current behaviour
 is described in [planetary systems](../simulation/planetary-systems.md) and the
 [composition guide](../simulation/planet-composition.md).
@@ -1193,6 +1194,43 @@ Census after the two-disc change and after item 5
 - Not done: no link from the host's metallicity itself to the metal share,
   only from its alpha enhancement; no "Super-Venus" carbon-rich chemistry.
   `./scripts/check.sh` passes (421 client, 488 simulation tests).
+
+### Item 6 result, volatile mix by distance, 2 December 2026
+
+Implemented as described in
+[formation priors](../simulation/planet-composition.md#formation-priors-and-retained-structure):
+ice lines at 3, 10 and 15 snow-line distances for CO₂, CH₄ and N₂ raise the
+secondary share outward (median about elevenfold) and shift the mix from
+rock-outgassed CO₂ and N₂ to CO₂ ice, then CH₄, then N₂. Argon keeps about
+1%. NH₃ and CO are not added as materials: CO freezes with N₂, ammonia is
+left out.
+
+Variety shares from the planet dump, after item 5 and after item 6
+(`data/tmp/g4-5-planets.tsv`, `g4-6c-planets.tsv`; 14,180 planets):
+
+| Outcome | After item 5 | After item 6 |
+| --- | --- | --- |
+| Thick CO₂ or N₂ air, over 10 bar | 257 | 270 |
+| Thin CO₂ or N₂ air on rock, under 0.1 bar | 191 | 192 |
+| CO₂-dominated air | 662 | 693 |
+| Frost surface | 2,681 | 2,690 |
+| Ice surface | 1,662 | 1,619 |
+| Ocean surface | 419 | 451 |
+| CH₄-dominated air | 0 | 2 |
+
+- **Small visible change.** The 0.3% trace bound limits how much more
+  volatile an outer body can hold, and cold air is set by each gas's
+  vapour-pressure cap, where N₂ wins at Pluto's temperatures. The change is
+  mostly in what the frost is made of.
+- **Methane worlds stay rare** because methane physics is parked: methane
+  is an ordinary gas and frost here, with no liquids. A Titan needs that
+  branch.
+- **Lowering the rock range** to 1e-3 (tried first) cut thick CO₂/N₂ air
+  from 257 to 100 planets, so the rock range stays 1e-7 to 0.003.
+- **Noted, not changed:** 25% of planets have air of at least 0.1 bar led
+  by water vapour, mostly water-rich bodies. Worth a look against the steam
+  and frost rules.
+  `./scripts/check.sh` passes (421 client, 489 simulation tests).
 
 ### Variety targets
 
