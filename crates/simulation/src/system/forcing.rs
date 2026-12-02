@@ -12,7 +12,14 @@ pub(crate) struct Forcing {
     pub loss_flux_w_m2: f64,
     pub assumed_bond_albedo: f64,
     pub age_gyr: f64,
+    /// XUV flux while the hosts' activity is saturated. Zero means no
+    /// photoevaporation, as for a provisional formation structure.
+    pub xuv_saturated_w_m2: f64,
+    /// Age at which saturation ends; XUV then falls as the inverse of age.
+    pub xuv_saturation_gyr: f64,
 }
+
+const SECONDS_PER_GYR: f64 = 3.155_76e16;
 
 impl Forcing {
     /// Exact deterministic identity, not a lossy hash. Includes source, retained
@@ -25,6 +32,8 @@ impl Forcing {
             self.loss_flux_w_m2,
             self.assumed_bond_albedo,
             self.age_gyr,
+            self.xuv_saturated_w_m2,
+            self.xuv_saturation_gyr,
         ]
         .into_iter()
         .chain(Material::ALL.into_iter().flat_map(|m| {
@@ -40,7 +49,7 @@ impl Forcing {
             inputs,
             // Generation's physics and the structure table it reads. The
             // table's version covers the H/He resource it was built from.
-            model: "generation_physics_v4:structure_table_v4:surface_decision_v2".into(),
+            model: "generation_physics_v5:structure_table_v4:surface_decision_v2".into(),
         }
     }
 
@@ -67,7 +76,42 @@ impl Forcing {
             loss_flux_w_m2,
             assumed_bond_albedo,
             age_gyr,
+            xuv_saturated_w_m2: 0.0,
+            xuv_saturation_gyr: 0.1,
         })
+    }
+
+    /// Add the hosts' XUV history, which drives H/He photoevaporation.
+    pub fn with_xuv(
+        mut self,
+        saturated_w_m2: f64,
+        saturation_gyr: f64,
+    ) -> Result<Self, &'static str> {
+        if !saturated_w_m2.is_finite() || saturated_w_m2 < 0.0 {
+            return Err("XUV flux");
+        }
+        if !saturation_gyr.is_finite() || saturation_gyr <= 0.0 {
+            return Err("XUV saturation age");
+        }
+        self.xuv_saturated_w_m2 = saturated_w_m2;
+        self.xuv_saturation_gyr = saturation_gyr;
+        Ok(self)
+    }
+
+    /// XUV energy received per square metre between two ages: the saturated
+    /// flux until the saturation age, then falling as the inverse of age.
+    pub fn xuv_fluence_j_m2(self, from_gyr: f64, to_gyr: f64) -> f64 {
+        let saturation = self.xuv_saturation_gyr;
+        let saturated_gyr = |age: f64| {
+            if age <= saturation {
+                age
+            } else {
+                saturation * (1.0 + (age / saturation).ln())
+            }
+        };
+        self.xuv_saturated_w_m2
+            * (saturated_gyr(to_gyr) - saturated_gyr(from_gyr)).max(0.0)
+            * SECONDS_PER_GYR
     }
 
     /// Input adapter for structure APIs. No atmospheric partition or column solve.
@@ -114,6 +158,8 @@ mod tests {
             Forcing::new(1361.0, 1e6, 0.3, 4.5).unwrap(),
             Forcing::new(1361.0, 1e5, 0.4, 4.5).unwrap(),
             Forcing::new(1361.0, 1e5, 0.3, 5.0).unwrap(),
+            forcing.with_xuv(0.4, 0.1).unwrap(),
+            forcing.with_xuv(0.0, 0.2).unwrap(),
         ] {
             assert_ne!(revision, other.revision("body/0", &budget));
         }
@@ -148,6 +194,32 @@ mod tests {
         }
         assert!(Forcing::new(1361.0, 1361.0, 1.01, 4.5).is_err());
         assert!(Forcing::new(1361.0, 1361.0, 0.3, 0.0).is_err());
+        let forcing = Forcing::new(1361.0, 1361.0, 0.3, 4.5).unwrap();
+        for value in [f64::NAN, f64::INFINITY, -1.0] {
+            assert!(forcing.with_xuv(value, 0.1).is_err());
+            assert!(forcing.with_xuv(0.4, value).is_err());
+        }
+        assert!(forcing.with_xuv(0.4, 0.0).is_err());
+    }
+
+    #[test]
+    fn xuv_fluence_is_saturated_then_falls_as_inverse_age() {
+        let forcing = Forcing::new(1361.0, 1361.0, 0.3, 4.5)
+            .unwrap()
+            .with_xuv(2.0, 0.1)
+            .unwrap();
+        let gyr = 2.0 * SECONDS_PER_GYR;
+        let close = |a: f64, b: f64| (a - b).abs() <= 1e-12 * b;
+        assert!(close(forcing.xuv_fluence_j_m2(0.0, 0.05), 0.05 * gyr));
+        assert!(close(
+            forcing.xuv_fluence_j_m2(0.1, 1.0),
+            0.1 * 10f64.ln() * gyr
+        ));
+        assert!(close(
+            forcing.xuv_fluence_j_m2(0.0, 4.5),
+            forcing.xuv_fluence_j_m2(0.0, 0.3) + forcing.xuv_fluence_j_m2(0.3, 4.5)
+        ));
+        assert_eq!(forcing.xuv_fluence_j_m2(1.0, 0.5), 0.0);
     }
 
     #[test]

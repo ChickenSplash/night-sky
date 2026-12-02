@@ -177,7 +177,9 @@ source/escape accounting or orbital elements.
    fit or a guarantee of survival. Weight loss forcing by a saturation-then-
    inverse-age activity proxy: low-mass stars stay active longer, and hot stars
    receive an extra UV proxy factor. This does not calculate XUV spectra,
-   flare events or the irradiation history of evolved stars.
+   flare events or the irradiation history of evolved stars. H/He uses the
+   same activity law as an explicit XUV fluence
+   ([H/He loss](planet-composition.md#hhe-loss)).
 4. **Conserved supply.** Class never selects gas occurrence or composition.
    Use retained H₂/He and the accessible retained secondary molecular supply,
    not a separate pressure or mixture draw. The [composition guide](planet-composition.md#secondary-escape-and-reservoir-partition)

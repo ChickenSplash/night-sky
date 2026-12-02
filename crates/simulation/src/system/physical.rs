@@ -264,11 +264,11 @@ mod tests {
     #[test]
     fn a_cold_water_planet_shows_its_ice_under_its_column_at_generation() {
         let system =
-            crate::system::generated::generated_system("g3c0200000.2.128", [0.0; 3]).unwrap();
+            crate::system::generated::generated_system("g3c0200000.2.13", [0.0; 3]).unwrap();
         let planet = system
             .planets
             .iter()
-            .find(|p| p.id == "g3c0200000.2.128#A/6")
+            .find(|p| p.id == "g3c0200000.2.13/6")
             .unwrap();
         let result = planet.initial_result.as_ref().unwrap();
         assert_eq!(
@@ -288,8 +288,9 @@ mod tests {
         validate(planet).unwrap().unwrap();
     }
 
-    /// The five columns the layered solve once refused for their clouds:
-    /// generation now carries the clouds itself, and optics accepts them.
+    /// Thin H/He columns holding suspended condensate, which the layered
+    /// solve once refused: generation carries the clouds itself, and optics
+    /// accepts them. Rare now that most thin envelopes are lost entirely.
     #[test]
     fn generation_carries_suspended_clouds_its_optics_accept() {
         use crate::{
@@ -297,11 +298,10 @@ mod tests {
             system::{atmosphere::GasAtmosphere, galactic_bodies},
         };
         for (component, index, suffix) in [
-            (Component::Nucleus, 34, "/9"),
-            (Component::Bulge, 14, "/5"),
-            (Component::Arms, 11, "#A/10"),
+            (Component::ThinDisc, 40, "/7"),
+            (Component::Arms, 16, "#B/4"),
+            (Component::Arms, 27, "/7"),
             (Component::Arms, 32, "/4"),
-            (Component::Halo, 44, "/6"),
         ] {
             let key = format!("composition-calibration:{component:?}:{index}");
             let hosted = galactic_bodies(&key, component)

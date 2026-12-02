@@ -102,8 +102,9 @@ fn sizes_run_from_pluto_to_just_past_jupiter() {
         .fold((f64::MAX, 0.0f64), |(l, h), r| (l.min(*r), h.max(*r)));
     // Metal-rich small bodies can be smaller than icy Pluto at the same mass.
     assert!((700.0..1_400.0).contains(&low), "smallest {low} km");
-    // Warm giants are inflated by the layered envelope model's own heating.
-    assert!((70_000.0..100_000.0).contains(&high), "largest {high} km");
+    // Warm giants are inflated by the layered envelope model's own heating,
+    // and a hot gas-rich Neptune can be puffier still, down to the boil-off floor.
+    assert!((70_000.0..120_000.0).contains(&high), "largest {high} km");
 }
 
 #[test]
@@ -270,7 +271,13 @@ fn spins_follow_tides_and_physical_envelopes() {
                 locked += 1;
                 assert!(spin.tilt_rad < 0.1);
             } else if body.physical().h_he_mass_fraction >= 0.5 {
-                assert!((9.0..=15.0).contains(&spin.period_hours));
+                // A puffy envelope cannot spin faster than it would fly apart.
+                let fastest = crate::system::shape::fastest_planet_hours(
+                    body.physical().inertia_factor,
+                    body.mass_earth,
+                    body.radius_km,
+                );
+                assert!((9.0..=15.0).contains(&spin.period_hours) || spin.period_hours == fastest);
             }
             if spin.tilt_rad > PI / 2.0 {
                 retrograde += 1;

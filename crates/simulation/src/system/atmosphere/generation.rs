@@ -21,7 +21,14 @@ struct Heating {
     flux: f64,
     /// Flux weighted by an uncalibrated activity/history proxy, not actual XUV.
     loss_flux: f64,
+    /// XUV flux while the hosts are saturated, and the flux-weighted age at
+    /// which that ends. Several stars share one saturation age.
+    xuv_saturated: f64,
+    xuv_saturation_gyr: f64,
 }
+
+/// XUV share of a star's light while its activity is saturated.
+const XUV_SATURATED_RATIO: f64 = 3.16e-4;
 
 /// Fill only after the entire stellar hierarchy and final stable orbits exist.
 /// Retention installs each planet's structure, atmosphere and spin together
@@ -47,6 +54,7 @@ pub(crate) fn populate(bodies: &mut Bodies, age_gyr: f64) {
             rng.range(0.1, 0.6),
             age_gyr,
         )
+        .and_then(|forcing| forcing.with_xuv(heating.xuv_saturated, heating.xuv_saturation_gyr))
         .expect("generated stellar forcing must be finite and valid");
         hosted.environment = Some(crate::system::generation::retention::finalise(
             &mut hosted.body,
@@ -116,6 +124,8 @@ fn heating(
     let mut heat = Heating {
         flux: 0.0,
         loss_flux: 0.0,
+        xuv_saturated: 0.0,
+        xuv_saturation_gyr: 0.0,
     };
     for (n, placed) in samples.iter().enumerate() {
         // Stratify the planet's full mean-anomaly range. Unlike the first N
@@ -137,16 +147,28 @@ fn heating(
             let flux = light::flux(star.luminosity_solar, distance);
             heat.flux += flux / samples.len() as f64;
             heat.loss_flux += flux * activity_history(star, age_gyr) / samples.len() as f64;
+            let xuv = flux * XUV_SATURATED_RATIO / samples.len() as f64;
+            heat.xuv_saturated += xuv;
+            heat.xuv_saturation_gyr += xuv * saturation_gyr(star);
         }
     }
+    heat.xuv_saturation_gyr = if heat.xuv_saturated > 0.0 {
+        heat.xuv_saturation_gyr / heat.xuv_saturated
+    } else {
+        0.1
+    };
     heat
 }
 
-/// Saturation then inverse-age decline integrated over system age. Low-mass
-/// stars stay active longer. Hot-star factor loosely proxies UV, not a stellar
+/// How long a star's activity stays saturated. Low-mass stars stay active longer.
+fn saturation_gyr(star: &Star) -> f64 {
+    (0.1 / star.mass_solar.powi(2)).clamp(0.05, 3.0)
+}
+
+/// Saturation then inverse-age decline integrated over system age. Hot-star factor loosely proxies UV, not a stellar
 /// spectrum/evolution calculation. Normalisation makes a 4.5 Gyr Sun ~1.
 fn activity_history(star: &Star, age_gyr: f64) -> f64 {
-    let saturation_gyr = (0.1 / star.mass_solar.powi(2)).clamp(0.05, 3.0);
+    let saturation_gyr = saturation_gyr(star);
     let integrated = if age_gyr <= saturation_gyr {
         age_gyr
     } else {

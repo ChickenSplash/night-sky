@@ -315,7 +315,7 @@ fn rocky_boundary_and_bulk_envelope_descent_are_distinct_and_label_independent()
     let world = system
         .planets
         .iter()
-        .find(|p| p.id == "g13b6ffffcfeba.2.59/7")
+        .find(|p| p.id == "g13b6ffffcfeba.2.59/3")
         .unwrap();
     assert!(!envelope(world));
     assert!(!deep_envelope(world));

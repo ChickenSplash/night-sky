@@ -42,7 +42,8 @@ accreting into planets. For each permitted host (a star or close pair):
     Provisional structure is a validated fallback result, not a legacy solve.
 7. Once the entire hierarchy and final orbits exist, share all-star heating
    samples with the atmosphere model. Account for accessible secondary volatile
-    escape, solve H/He survival and structure together, then assign independently
+    escape, then [H/He loss](planet-composition.md#hhe-loss) (boil-off, then
+    photoevaporation stepped over the hosts' XUV history), then assign independently
     seeded spin and descriptions. Partition retained gas and condensates.
     Retention trials use fast fallback facts and independent forcing inputs.
     The converged fallback then takes the one

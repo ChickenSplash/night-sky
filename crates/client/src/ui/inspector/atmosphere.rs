@@ -267,7 +267,7 @@ mod tests {
         let world = system
             .planets
             .iter()
-            .find(|p| p.id == "g13b6ffffcfeba.2.59/7")
+            .find(|p| p.id == "g13b6ffffcfeba.2.59/3")
             .unwrap();
         let mut info = Info::default();
         facts(&mut info, world.environment.as_ref());

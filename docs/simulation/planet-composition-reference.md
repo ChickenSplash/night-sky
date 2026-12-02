@@ -777,7 +777,7 @@ performance claims. Preserve stricter local tests. Count rejected/nested work.
   Table interpolation needs a separately justified source-grid/refinement tolerance.
 - Complete structure: ≤2,000,000 local EOS evaluations, 65,536 retained samples,
   128 interface/seam events, 128 matching/partition trials. Retries share counters.
-- Retention: existing ≤40 survival trials and shared request ceiling 80,000,000
+- Retention: at most 47 fallback evaluations per planet and shared request ceiling 80,000,000
   EOS evaluations. This safety ceiling is not interactive readiness; checkpoint
   10 must measure a cheaper strategy or validated accelerator before integration.
 - Data: ≤64 MiB shipped compressed, ≤256 MiB resident read-only tables shared per

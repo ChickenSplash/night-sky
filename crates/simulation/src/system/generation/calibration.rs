@@ -141,8 +141,8 @@ impl Sample {
         for caveat in &b.physical().approximations {
             *self.caveats.entry(caveat.clone()).or_default() += 1;
         }
-        if let RetentionSolve::Converged { steps } = b.retention_solve {
-            assert!(steps <= retention::MAX_STEPS);
+        if let RetentionSolve::Integrated { steps } = b.retention_solve {
+            assert!(steps <= retention::STEPS);
             self.max_steps = self.max_steps.max(steps);
         }
         let source_mass = b.budget.source().total_mass_kg() / EARTH_MASS_KG;
@@ -186,6 +186,67 @@ impl Sample {
             self.max_gas_cap,
             self.caveats
         );
+    }
+}
+
+/// H/He loss by stellar flux: who formed with an envelope, who kept it, and
+/// the radii that result. Flux in units of Earth's.
+#[derive(Default)]
+struct GasLoss {
+    // Source H/He mass fraction, surviving share of it, radius in Earth radii.
+    bands: BTreeMap<usize, Vec<[f64; 3]>>,
+}
+
+impl GasLoss {
+    const FLUX_EDGES: [f64; 4] = [1.0, 10.0, 100.0, 1000.0];
+    const RADIUS_EDGES: [f64; 9] = [1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0, 6.0];
+
+    fn add(&mut self, p: &Hosted) {
+        let b = &p.body;
+        let light = |i: &crate::system::composition::Inventory| {
+            i.mass_kg(Material::Hydrogen) + i.mass_kg(Material::Helium)
+        };
+        let source = light(b.budget.source());
+        let flux = p.environment.as_ref().unwrap().irradiation_w_m2 / 1361.0;
+        self.bands
+            .entry(Self::FLUX_EDGES.partition_point(|&edge| flux >= edge))
+            .or_default()
+            .push([
+                source / b.budget.source().total_mass_kg(),
+                if source > 0.0 {
+                    light(b.budget.retained()) / source
+                } else {
+                    0.0
+                },
+                b.radius_km / EARTH_RADIUS_KM,
+            ]);
+    }
+
+    fn report(&self) {
+        eprintln!(
+            "gas loss by flux band (Earth fluxes, edges {:?}); envelopes are source H/He of at least 0.1% of mass; radius edges {:?}",
+            Self::FLUX_EDGES,
+            Self::RADIUS_EDGES
+        );
+        for (band, planets) in &self.bands {
+            let formed: Vec<_> = planets.iter().filter(|v| v[0] >= 1e-3).collect();
+            let share = |test: fn(f64) -> bool| {
+                formed.iter().filter(|v| test(v[1])).count() as f64 / formed.len().max(1) as f64
+            };
+            let mut radii = [0; Self::RADIUS_EDGES.len() + 1];
+            for v in planets {
+                radii[Self::RADIUS_EDGES.partition_point(|&edge| v[2] >= edge)] += 1;
+            }
+            eprintln!(
+                "  band {band}: n={} formed_envelope={} bare={:.3} kept_under_half={:.3} kept_over_half={:.3} any_h_he={} radii={radii:?}",
+                planets.len(),
+                formed.len(),
+                share(|kept| kept == 0.0),
+                share(|kept| kept > 0.0 && kept < 0.5),
+                share(|kept| kept >= 0.5),
+                planets.iter().filter(|v| v[1] > 0.0).count(),
+            );
+        }
     }
 }
 
@@ -241,6 +302,7 @@ fn check(p: &Hosted) {
 #[test]
 fn deterministic_population_census() {
     let mut coverage = CoverageSample::default();
+    let mut gas_loss = GasLoss::default();
     let mut samples = BTreeMap::<String, Sample>::new();
     let mut extremes = BTreeMap::<&str, (f64, String)>::new();
     let mut system_counts = [0; 4];
@@ -252,6 +314,7 @@ fn deterministic_population_census() {
             for p in &system.planets {
                 check(p);
                 coverage.add(p);
+                gas_loss.add(p);
                 let mass = system.mass(&p.host);
                 let age = p.environment.as_ref().unwrap().age_gyr;
                 for group in [
@@ -318,6 +381,7 @@ fn deterministic_population_census() {
     }
     eprintln!("systems by 1/2/3/4 stars: {system_counts:?}; extremes={extremes:?}");
     coverage.report();
+    gas_loss.report();
     assert_eq!(coverage.planets, coverage.protected_secondary);
     for (name, sample) in &samples {
         sample.report(name);

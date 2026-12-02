@@ -9,8 +9,17 @@ use crate::system::{
 use crate::units::{ATOMIC_MASS_KG, BOLTZMANN_J_K, EARTH_MASS_KG, GRAVITATIONAL_CONSTANT};
 use space_shared::PlanetEnvironment;
 
-pub const MAX_STEPS: u8 = 40;
-pub const SURVIVAL_TOLERANCE: f64 = 1e-8;
+/// Log-spaced steps from disc dispersal to the system's age.
+pub const STEPS: u8 = 24;
+/// Before this age the gas disc shields the planet and nothing is lost.
+pub const DISC_DISPERSAL_GYR: f64 = 0.003;
+/// Share of absorbed XUV energy that lifts gas out of the gravity well.
+pub const XUV_EFFICIENCY: f64 = 0.1;
+/// A bare body whose hydrogen binding energy per molecule is under this many
+/// kT at its equilibrium temperature holds no envelope once the disc is gone.
+pub const BOIL_OFF_FLOOR: f64 = 20.0;
+/// Bisection steps for a partial boil-off: the kept share to one part in 1e6.
+pub const BOIL_OFF_STEPS: u8 = 20;
 /// Tunable exposure/outgassing priors, not measured partition coefficients.
 pub const ACCESSIBLE_WATER_FRACTION: f64 = 1e-5;
 pub const ACCESSIBLE_SECONDARY_FRACTION: f64 = 0.1;
@@ -18,35 +27,47 @@ pub const ACCESSIBLE_SECONDARY_FRACTION: f64 = 0.1;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RetentionSolve {
     NoEnvelope,
-    Converged { steps: u8 },
+    /// The bare body is too weakly bound to hold any H/He.
+    BoiledOff,
+    /// Steps taken; fewer than `STEPS` when the envelope ran out first.
+    Integrated {
+        steps: u8,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum RetentionError {
     InvalidInventory(&'static str),
-    NonConvergence,
 }
 
 impl std::fmt::Display for RetentionError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::InvalidInventory(name) => write!(f, "invalid retention {name}"),
-            Self::NonConvergence => write!(f, "retention did not converge"),
         }
     }
 }
 
 impl std::error::Error for RetentionError {}
 
-/// Solve survival = Jeans-inspired survival(final mass, final radius).
-/// Bisection needs a sign bracket and continuity, not a monotone radius law.
+/// H/He loss in two parts. Boil-off: a bare body under the binding floor
+/// keeps nothing, and a puffy envelope is trimmed until it meets the floor at
+/// disc dispersal. Then energy-limited XUV loss is stepped from disc
+/// dispersal to the system's age, each step using the planet's own mass and
+/// radius at that age, so a thinning envelope can run away to a bare core.
 /// Trial structure is explicitly prescribed fallback, never a layered solve.
-/// Failure to converge remains an error, not a silently accepted trial.
 pub(super) fn reconcile(
     formation: &Budget,
     forcing: &Forcing,
 ) -> Result<(Budget, Fallback, RetentionSolve), RetentionError> {
-    let environment = forcing.environment();
+    reconcile_in(formation, forcing, STEPS)
+}
+
+fn reconcile_in(
+    formation: &Budget,
+    forcing: &Forcing,
+    steps: u8,
+) -> Result<(Budget, Fallback, RetentionSolve), RetentionError> {
     let formation = secondary_budget(formation, forcing)?;
     // Always solve against the immutable source, not the previously retained
     // envelope. Re-evaluation must not apply the loss history a second time.
@@ -64,11 +85,11 @@ pub(super) fn reconcile(
     if gas.total_mass_kg() == 0.0 {
         return Ok((
             formation,
-            structure::fallback::initial(&formation, &environment),
+            structure::fallback::initial(&formation, &forcing.environment()),
             RetentionSolve::NoEnvelope,
         ));
     }
-    let at = |survival: f64| -> Result<(Budget, Fallback), RetentionError> {
+    let at = |survival: f64, age_gyr: f64| -> Result<(Budget, Fallback), RetentionError> {
         let gas = gas
             .scaled(survival)
             .map_err(|_| RetentionError::InvalidInventory("retained gas"))?;
@@ -79,24 +100,59 @@ pub(super) fn reconcile(
             gas,
         )
         .map_err(|_| RetentionError::InvalidInventory("retained budget"))?;
+        let environment = PlanetEnvironment {
+            age_gyr,
+            ..forcing.environment()
+        };
         let physical = structure::fallback::initial(&budget, &environment);
         Ok((budget, physical))
     };
-    let (mut low, mut high) = (0.0, 1.0);
-    for steps in 1..=MAX_STEPS {
-        let survival = (low + high) * 0.5;
-        let (budget, physical) = at(survival)?;
-        let target = hydrogen_survival(&physical, forcing);
-        if (survival - target).abs() <= SURVIVAL_TOLERANCE || high - low <= SURVIVAL_TOLERANCE {
-            return Ok((budget, physical, RetentionSolve::Converged { steps }));
+    let age = forcing.age_gyr;
+    let (bare_budget, bare) = at(0.0, age)?;
+    if binding(&bare, forcing) < BOIL_OFF_FLOOR {
+        return Ok((bare_budget, bare, RetentionSolve::BoiledOff));
+    }
+    let start = DISC_DISPERSAL_GYR.min(age);
+    let edge = |step: u8| start * (age / start).powf(f64::from(step) / f64::from(steps));
+    // An envelope too puffy for the floor sheds gas until it is bound. The
+    // bare body is bound and the full envelope is not, so bisection brackets
+    // a crossing without needing a monotone radius law.
+    let mut survival = 1.0;
+    if binding(&at(1.0, start)?.1, forcing) < BOIL_OFF_FLOOR {
+        let mut bound = 0.0;
+        for _ in 0..BOIL_OFF_STEPS {
+            let trial = (bound + survival) * 0.5;
+            if binding(&at(trial, start)?.1, forcing) < BOIL_OFF_FLOOR {
+                survival = trial;
+            } else {
+                bound = trial;
+            }
         }
-        if survival > target {
-            high = survival;
-        } else {
-            low = survival;
+        survival = bound;
+    }
+    for step in 0..steps {
+        if age <= start {
+            break;
+        }
+        let (from, to) = (edge(step), edge(step + 1));
+        let (_, physical) = at(survival, (from * to).sqrt())?;
+        // Energy-limited: absorbed XUV energy over the depth of the well.
+        let lost_kg = XUV_EFFICIENCY
+            * std::f64::consts::PI
+            * physical.radius_m.powi(3)
+            * forcing.xuv_fluence_j_m2(from, to)
+            / (GRAVITATIONAL_CONSTANT * physical.mass_kg());
+        survival -= lost_kg / gas.total_mass_kg();
+        if survival <= 0.0 {
+            return Ok((
+                bare_budget,
+                bare,
+                RetentionSolve::Integrated { steps: step + 1 },
+            ));
         }
     }
-    Err(RetentionError::NonConvergence)
+    let (budget, physical) = at(survival, age)?;
+    Ok((budget, physical, RetentionSolve::Integrated { steps }))
 }
 
 /// Accessible volatile supply is a population prescription, not solved outgassing.
@@ -156,19 +212,14 @@ fn secondary_budget(previous: &Budget, forcing: &Forcing) -> Result<Budget, Rete
         .map_err(|_| RetentionError::InvalidInventory("secondary escape budget"))
 }
 
-fn hydrogen_survival(physical: &Fallback, forcing: &Forcing) -> f64 {
-    let gm = GRAVITATIONAL_CONSTANT * physical.mass_kg();
-    // Fixed albedo estimate here keeps retention independent of atmosphere RNG.
-    let equilibrium = (forcing.irradiation_w_m2 * 0.7 / (4.0 * 5.670_374_419e-8))
-        .powf(0.25)
-        .max(20.0);
-    let exosphere =
-        (1000.0 * (forcing.loss_flux_w_m2 / 1361.0).max(0.01).powf(0.2)).max(2.0 * equilibrium);
-    let jeans = gm / physical.radius_m
+/// Molecular hydrogen's gravitational binding at the surface, in units of kT
+/// at the equilibrium temperature (the restricted Jeans parameter).
+fn binding(physical: &Fallback, forcing: &Forcing) -> f64 {
+    let temperature = forcing.environment().equilibrium_temperature_k.max(20.0);
+    GRAVITATIONAL_CONSTANT * physical.mass_kg() / physical.radius_m
         * super::super::atmosphere::Gas::Hydrogen.molecular_mass_u()
         * ATOMIC_MASS_KG
-        / (BOLTZMANN_J_K * exosphere);
-    1.0 / (1.0 + (25.0 / jeans).powi(4))
+        / (BOLTZMANN_J_K * temperature)
 }
 
 /// Empirical shoreline-inspired trend, not a universal survival boundary.
@@ -229,30 +280,39 @@ mod tests {
         .unwrap()
     }
 
+    fn sunlike(flux: f64, age_gyr: f64) -> Forcing {
+        Forcing::new(flux, flux, 0.3, age_gyr)
+            .unwrap()
+            .with_xuv(flux * 3.16e-4, 0.1)
+            .unwrap()
+    }
+
+    fn survival(budget: &Budget) -> f64 {
+        let light = |i: &Inventory| i.mass_kg(Material::Hydrogen) + i.mass_kg(Material::Helium);
+        light(budget.retained()) / light(budget.source())
+    }
+
     #[test]
-    fn bounded_solve_conserves_species_and_reproduces_the_survival_equation() {
+    fn stepped_loss_conserves_species_and_strips_completely_when_hot() {
         let initial = formation();
         let mut previous = 1.0;
         for flux in [0.0, 13.61, 1361.0, 1e5, 1e8] {
-            let forcing = Forcing::new(flux, flux, 0.3, 4.5).unwrap();
+            let forcing = sunlike(flux, 4.5);
             let (budget, structure, status) = reconcile(&initial, &forcing).unwrap();
             assert_eq!(structure.reason, None);
             crate::system::physical::validate_record(&crate::system::physical::fallback(
                 &structure,
             ))
             .unwrap();
-            let RetentionSolve::Converged { steps } = status else {
-                panic!("expected envelope solve")
-            };
-            assert!(steps <= MAX_STEPS);
-            let survival = budget.reservoir(Reservoir::Gas).total_mass_kg()
-                / initial.reservoir(Reservoir::Gas).total_mass_kg();
-            assert!(
-                (survival - hydrogen_survival(&structure, &forcing)).abs()
-                    < 3.0 * SURVIVAL_TOLERANCE
-            );
+            assert_ne!(status, RetentionSolve::NoEnvelope);
+            let survival = survival(&budget);
             assert!(survival <= previous);
             previous = survival;
+            match flux {
+                0.0 => assert_eq!(survival, 1.0),
+                1e8 => assert_eq!(survival, 0.0),
+                _ => {}
+            }
             for m in Material::ALL {
                 let source = budget.source().mass_kg(m);
                 let accounted = budget.retained().mass_kg(m) + budget.escaped().mass_kg(m);
@@ -263,10 +323,90 @@ mod tests {
         }
     }
 
+    fn with_gas(core_earth: f64, gas_earth: f64) -> Budget {
+        let interior = Inventory::new(&[(Material::Silicate, core_earth * EARTH_MASS_KG)]).unwrap();
+        let gas = Inventory::new(&[
+            (Material::Hydrogen, 0.75 * gas_earth * EARTH_MASS_KG),
+            (Material::Helium, 0.25 * gas_earth * EARTH_MASS_KG),
+        ])
+        .unwrap();
+        Budget::new(
+            interior.checked_add(&gas).unwrap(),
+            interior,
+            Inventory::default(),
+            gas,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn thin_envelopes_strip_close_in_and_giants_and_distant_envelopes_survive() {
+        let kept = |budget: &Budget, flux: f64| {
+            survival(&reconcile(budget, &sunlike(flux, 4.5)).unwrap().0)
+        };
+        // A few percent of H/He on a super-Earth: bare at 0.03 au, kept at 1 au.
+        let thin = with_gas(5.0, 0.1);
+        assert_eq!(kept(&thin, 1_361_000.0), 0.0);
+        assert!(kept(&thin, 1361.0) > 0.9);
+        // A hot Jupiter keeps almost everything under the same light.
+        assert!(kept(&with_gas(15.0, 300.0), 136_100.0) > 0.95);
+        // Loss grows with time, and a system younger than its disc loses none.
+        let young = |age| survival(&reconcile(&thin, &sunlike(13_610.0, age)).unwrap().0);
+        assert_eq!(young(0.002), 1.0);
+        assert!(young(0.05) > young(0.5) && young(0.5) > young(10.0));
+    }
+
+    #[test]
+    fn a_weakly_bound_bare_body_boils_off_whatever_the_xuv() {
+        // A Mars-mass body in warm light: under 20 kT per hydrogen molecule.
+        let small = with_gas(0.1, 1e-4);
+        let forcing = Forcing::new(1361.0, 0.0, 0.3, 4.5).unwrap();
+        let (budget, structure, status) = reconcile(&small, &forcing).unwrap();
+        assert_eq!(status, RetentionSolve::BoiledOff);
+        assert_eq!(survival(&budget), 0.0);
+        assert!(binding(&structure, &forcing) < BOIL_OFF_FLOOR);
+        // The same body in the cold outer system is bound and unlit: it keeps it.
+        let cold = Forcing::new(1.0, 0.0, 0.3, 4.5).unwrap();
+        let (budget, _, status) = reconcile(&small, &cold).unwrap();
+        assert_eq!(status, RetentionSolve::Integrated { steps: STEPS });
+        assert_eq!(survival(&budget), 1.0);
+    }
+
+    #[test]
+    fn a_puffy_envelope_is_trimmed_to_the_binding_floor() {
+        // Mostly gas on a small core in strong light, with no XUV at all.
+        let puffy = with_gas(3.0, 7.0);
+        let forcing = Forcing::new(68_000.0, 0.0, 0.3, 0.08).unwrap();
+        let (budget, _, status) = reconcile(&puffy, &forcing).unwrap();
+        assert_eq!(status, RetentionSolve::Integrated { steps: STEPS });
+        let kept = survival(&budget);
+        assert!(kept > 0.0 && kept < 1.0, "{kept}");
+        let young = Forcing::new(68_000.0, 0.0, 0.3, DISC_DISPERSAL_GYR).unwrap();
+        let (_, at_dispersal, _) = reconcile(&puffy, &young).unwrap();
+        let floor = binding(&at_dispersal, &young) / BOIL_OFF_FLOOR;
+        assert!((1.0..1.001).contains(&floor), "{floor}");
+    }
+
+    #[test]
+    fn finer_steps_change_surviving_envelopes_little() {
+        for (budget, flux) in [
+            (with_gas(5.0, 0.5), 13_610.0),
+            (with_gas(8.0, 1.0), 136_100.0),
+            (with_gas(15.0, 300.0), 1_361_000.0),
+        ] {
+            let forcing = sunlike(flux, 4.5);
+            let coarse = survival(&reconcile_in(&budget, &forcing, STEPS).unwrap().0);
+            let fine = survival(&reconcile_in(&budget, &forcing, 8 * STEPS).unwrap().0);
+            assert!(
+                coarse > 0.0 && (coarse - fine).abs() < 0.02,
+                "{coarse} {fine}"
+            );
+        }
+    }
+
     #[test]
     fn fallback_trial_grid_converges_without_compounded_escape() {
-        let mut solved = 0;
-        let mut absent = 0;
+        let (mut solved, mut absent, mut boiled) = (0, 0, 0);
         for host in [0.08, 0.2, 1.0, 3.0, 20.0] {
             for location in [0.01, 0.1, 1.0, 10.0, 100.0] {
                 for seed in 0..8 {
@@ -283,7 +423,10 @@ mod tests {
                         (1361.0, 13610.0, 4.5),
                         (1e8, 1e10, 13.0),
                     ] {
-                        let forcing = Forcing::new(flux, loss, 0.3, age).unwrap();
+                        let forcing = Forcing::new(flux, loss, 0.3, age)
+                            .unwrap()
+                            .with_xuv(flux * 3.16e-4, 0.1)
+                            .unwrap();
                         let (budget, physical, status) = reconcile(&formation, &forcing).unwrap();
                         crate::system::physical::validate_record(
                             &crate::system::physical::fallback(&physical),
@@ -314,17 +457,16 @@ mod tests {
                         }
                         match status {
                             RetentionSolve::NoEnvelope => absent += 1,
-                            RetentionSolve::Converged { steps } => {
+                            RetentionSolve::BoiledOff => {
+                                boiled += 1;
+                                assert_eq!(survival(&budget), 0.0);
+                            }
+                            RetentionSolve::Integrated { steps } => {
                                 solved += 1;
-                                assert!(steps <= MAX_STEPS);
-                                let light = |i: &Inventory| {
-                                    i.mass_kg(Material::Hydrogen) + i.mass_kg(Material::Helium)
-                                };
-                                let survival = light(budget.retained()) / light(budget.source());
-                                assert!(
-                                    (survival - hydrogen_survival(&physical, &forcing)).abs()
-                                        < 3.0 * SURVIVAL_TOLERANCE
-                                );
+                                assert!(steps <= STEPS);
+                                if steps < STEPS {
+                                    assert!(survival(&budget) == 0.0 || age <= DISC_DISPERSAL_GYR);
+                                }
                             }
                         }
                         for m in Material::ALL {
@@ -337,7 +479,7 @@ mod tests {
                 }
             }
         }
-        assert!(solved > 0 && absent > 0);
+        assert!(solved > 0 && absent > 0 && boiled > 0);
     }
 
     #[test]

@@ -5,8 +5,8 @@
 **G1 and G2 complete, 14 November 2026. G3 steps 1 to 3 and 4.1 to 4.3
 complete, 16 November 2026. Steps 4.4 and 4.5 are replaced by "Layers from
 the table" (decision of 16 November 2026), implemented 17 November 2026 with
-the swap deleted and checked in the game. G4 is proposed, not
-implemented.**
+the swap deleted and checked in the game. G4 item 1 (gas loss) implemented
+2 December 2026, not yet looked at in the game; items 2 to 8 are proposed.**
 Current behaviour
 is described in [planetary systems](../simulation/planetary-systems.md) and the
 [composition guide](../simulation/planet-composition.md).
@@ -886,6 +886,47 @@ from G3 depends only on structure physics, so none of these needs it rebuilt.
 7. **Dynamics.** Tie eccentricity to multiplicity and neighbouring giants;
    make close-in giants rare and migration-labelled; let giants clear gaps.
 8. **Spin.** Make tidal locking depend on age and planet properties.
+
+### Item 1 result, gas loss, 2 December 2026
+
+Implemented as described in [H/He loss](../simulation/planet-composition.md#hhe-loss):
+a boil-off floor (hydrogen binding of 20 kT, complete for a bare body under
+it, partial for a puffy envelope), then energy-limited XUV loss stepped over
+24 log-spaced intervals from disc dispersal to the system's age. The Jeans-like
+survival curve and its bisection are gone. Generation key now
+`generation_physics_v5:structure_table_v4:surface_decision_v2`.
+
+Census before and after (`deterministic_population_census`, 1,792 systems,
+19,440 planets, `data/tmp/g4-1-{before,after}-census.log`). "Formed with an
+envelope" means source H/He of at least 0.1% of mass.
+
+| Flux, Earth = 1 | Formed with an envelope | Bare, before | Bare, after | Kept over half, before | Kept over half, after |
+| --- | --- | --- | --- | --- | --- |
+| Under 1 | 2,566 | 0% | 1.6% | 67% | 96% |
+| 1 to 10 | 886 | 0% | 25% | 25% | 60% |
+| 10 to 100 | 597 | 0% | 54% | 11% | 28% |
+| 100 to 1,000 | 151 | 0% | 82% | 2.6% | 7.3% |
+| Over 1,000 | 1 | 0% | 100% | 0% | 0% |
+
+- **Bare inner worlds: yes.** Planets holding any H/He at all fell from
+  10,273 to 5,015. Before, no envelope ever reached zero.
+- **Surviving envelopes farther out: yes.** Cold envelopes are now almost
+  untouched, where the old curve halved a third of them.
+- **Radius valley: not yet.** Close-in radii fall steadily from 1 to 4 Earth
+  radii with no second peak. The loss model can carve a valley only out of a
+  population that has a sub-Neptune peak to begin with, and the log-uniform
+  gas ratio does not make one. That is item 2.
+- **Classes:** sub-Neptunes 4,331 to 3,253, rocky 7,257 to 7,837, metal-rich
+  3,319 to 3,606, envelope worlds 520 to 643, gas giants 491 to 647,
+  water-rich 3,522 to 3,454. Giants and envelope worlds rose because the old
+  curve also thinned well-bound envelopes.
+- **Side effects:** more hot giants survive (item 7 makes them rare), and
+  hot gas-rich Neptunes can be very puffy (lowest density 18 kg/m³, largest
+  radius 27.6 Earth radii in a 17 Myr system). Suspended clouds in thin H/He
+  columns are now rare, since most of those columns are gone.
+- **Cost:** unchanged (census 4.8 s against 4.9 s).
+- Three test fixtures that named planets whose envelopes changed now name
+  others. `./scripts/check.sh` passes (421 client, 484 simulation tests).
 
 ### Variety targets
 

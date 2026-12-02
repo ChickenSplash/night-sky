@@ -91,11 +91,12 @@ wire paths as `Planet::initial_result`, and every live field is projected from i
 (see [live projection](#live-projection)).
 
 Synchronous revision keys use exact input bit patterns for body identity, source,
-retained and escaped inventories, bolometric/loss forcing, albedo and age. They
+retained and escaped inventories, bolometric/loss forcing, albedo, age and the
+XUV history (saturated flux and saturation age). They
 exclude task/page metadata and the mutable atmosphere reservoir split. The model
 key is caller-maintained and must change with generation/retention/fallback
 prescriptions. The current generation key is
-`generation_physics_v4:structure_table_v4:surface_decision_v2`, covering the
+`generation_physics_v5:structure_table_v4:surface_decision_v2`, covering the
 [structure table](#structure-table) (whose version covers the H/He resource it
 was built from) and the surface decision.
 
@@ -2305,7 +2306,7 @@ starts from the converged retention fallback and calls
 it.
 
 **Order, all synchronous:** formation draw, orbits, long-term escape
-(secondaries, then H/He survival), then this decision:
+(secondaries, then H/He loss), then this decision:
 
 1. **Surface state** (`coupled::surface::state`,
    `synchronous_surface_decision_v1`): the coupled solve's own column rules on
@@ -2884,43 +2885,73 @@ their existing progenitor snow/inner scales rather than using present luminosity
 
 Retention shares the cached 32-phase all-star heating and activity/history-weighted
 loss forcing. `system/forcing.rs` holds validated thermal/loss inputs, prepared
-before retention or atmosphere partition: flux, loss forcing, age and the original
-per-body seeded albedo. Its atmosphere-free environment adapter cannot import
-previous pressure, partition or boundary geometry into a trial. Derived atmosphere
-output is built separately from the same inputs.
+before retention or atmosphere partition: flux, loss forcing, age, the original
+per-body seeded albedo and the hosts' XUV history. Its atmosphere-free
+environment adapter cannot import previous pressure, partition or boundary
+geometry into a trial. Derived atmosphere output is built separately from the
+same inputs.
 
-For original gas mass `M_g`, solve
-retained fraction `s` such that `s=1/[1+(25/λ)^4]`, where `λ=GM μ_H2/(R kT_exo)`
-is evaluated at the **retained** mass and radius. Every trial now uses
-`fallback::initial`, not `structure::derive` or a layered/EOS solve. The fallback uses
-current flux and age, while `T_exo=max(1000 max(F_loss/1361,0.01)^0.2,2T_eq)`
-and `T_eq=max(20,[0.7F/(4σ)]^0.25)` are fixed-albedo heuristic estimates.
-These are not actual XUV spectra, Jeans escape rates or integrated evolution.
-H₂ and He have the same retained fraction, deliberately deferring fractionation.
-Rock/metal are fully retained. Accessible secondary loss is applied first, using
-the fixed pre-loss source structure at the final irradiation and age (see below).
-It is not iterated inside the H/He solve. All remaining heavy material enters
-every H/He trial, including its protected and accessible volatile inventories.
+### H/He loss
 
-Scalar bisection brackets `s` on [0,1], with at most 40 steps. Stop when absolute
-survival residual or bracket width is ≤1e-8. This bounds gas-mass uncertainty to
-1e-8 of original gas supply for a bracketed continuous root when the width
-criterion is met. A residual stop only bounds the survival equation's residual,
-not distance to a unique solution. It does not establish physical uncertainty.
-The stripped endpoint is continuous in radius; bisection does not require a
-monotonic radius law. No-envelope inputs bypass iteration. Trial structure is
-explicitly fallback, with no fabricated layered refusal. Exhaustion returns an
-explicit error; production asserts its draws converge rather than accepting the
-last trial silently. No external H/He data is needed by retention.
-Re-evaluation always starts from immutable source H/He, so loss is not compounded.
-Mass, radius, inertia and descriptive classification are updated together; neighbour
-stability is checked again with retained masses, without moving any orbits.
-Work is bounded by 40 fallback evaluations, each using fits and fixed profile
-quadrature, plus one pre-loss secondary reference and the no-envelope shortcut.
-There is no adaptive interior integration or repeated stellar phase sampling.
-Valid zero irradiation reaches the fit's documented low-flux bound rather than
-being replaced with Earth flux; equilibrium zero remains separate from the
-fallback's 20 K temperature floor.
+H/He is lost in two stages, both on `fallback::initial` structures (never
+`structure::derive` or a layered/EOS solve). Accessible secondary loss is applied
+first, using the fixed pre-loss source structure (see below), and is not
+iterated inside the H/He solve. All remaining heavy material enters every trial.
+
+**Boil-off.** Once the gas disc is gone, an envelope whose top is too weakly
+bound flows away. The measure is hydrogen's binding in units of thermal energy,
+`Λ = G M μ_H2 / (R k T_eq)`, with `T_eq` from the forcing (floored at 20 K) and
+`M`, `R` the trial structure's own. The floor is `Λ = 20`, equivalent to the
+planet reaching a tenth of its Bondi radius.
+
+- If the **bare** body (no H/He) is under the floor, it keeps nothing
+  (`RetentionSolve::BoiledOff`).
+- Otherwise, if the full envelope at disc dispersal (3 Myr, or the system's age
+  if younger) is under the floor, the kept share is bisected (20 steps, one
+  part in 10⁶) down to where the planet just meets it. The bare end is bound
+  and the full end is not, so a crossing is bracketed without a monotone
+  radius law.
+
+**Photoevaporation.** From disc dispersal to the system's age, energy-limited
+loss is stepped over 24 log-spaced intervals. Each step removes
+
+`Δm = ε π R³ Φ / (G M)`
+
+where `ε = 0.1`, `M` and `R` come from the fallback at the step's (geometric
+mean) age and current envelope, and `Φ` is the XUV energy per square metre
+received in the step. Because radius is re-read every step, a young inflated
+envelope loses fastest, and a thinning envelope can run away to a bare core:
+when the envelope is exhausted the planet is exactly bare, not asymptotically
+thin (`RetentionSolve::Integrated { steps }` with fewer than 24 steps).
+
+`Φ` integrates the hosts' XUV flux: `3.16×10⁻⁴` of each star's bolometric flux
+while its activity is saturated, then falling as the inverse of age. The
+saturation age is `0.1 Gyr / M*²`, clamped to 0.05 to 3 Gyr, so low-mass stars
+stay active longer. This is the same activity law as the secondary loss proxy,
+without its hot-star factor. With several stars the saturated fluxes add and
+one flux-weighted saturation age is used.
+
+Named approximations:
+
+- Present bolometric flux stands in for the whole history: no pre-main-sequence
+  brightening, and an evolved host's present luminosity is applied to its past.
+- XUV is absorbed at the reference radius, with no Roche-lobe correction and no
+  recombination or photon-limited regimes. Fixed efficiency.
+- H₂ and He share one retained fraction (no fractionation). Rock, metal and
+  protected volatiles are untouched.
+- The orbit is the final one; no migration history.
+- Finer stepping (192 steps) changes a surviving envelope by under 2% of the
+  original gas in the tested cases. Bodies near the stripping threshold are
+  sensitive to step count, as they are to every input.
+
+Re-evaluation always starts from immutable source H/He, so loss is not
+compounded. Mass, radius, inertia and descriptive classification are updated
+together; neighbour stability is checked again with retained masses, without
+moving any orbits. Work is bounded by 47 fallback evaluations per planet (one
+bare, at most 21 for boil-off, 24 steps and the final structure), each using
+fits and fixed profile quadrature, plus one pre-loss secondary reference.
+No-envelope inputs bypass all of it. Valid zero irradiation reaches the fit's
+documented low-flux bound rather than being replaced with Earth flux.
 
 Formation starts with a validated fallback result; final retention replaces it
 and installs every live field from it together (see
