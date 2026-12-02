@@ -8,8 +8,8 @@ the table" (decision of 16 November 2026), implemented 17 November 2026 with
 the swap deleted and checked in the game. G4 items 1 (gas loss), 2 (gas
 accretion), 3 (disc budget) and 4 (planet count) implemented 2 December 2026,
 with a tuning pass for the radius valley and a two-disc change for variety
-within systems the same day; given a quick look in the game after item 4, not
-since. Items 5 to 8 are proposed.**
+within systems and item 5 (refractory mix) the same day; given a quick look in
+the game after item 4, not since. Items 6 to 8 are proposed.**
 Current behaviour
 is described in [planetary systems](../simulation/planetary-systems.md) and the
 [composition guide](../simulation/planet-composition.md).
@@ -1161,6 +1161,38 @@ has an inner planet of at least 2 Earth masses.
   budgets separately; one corruption check now sets an impossible
   equilibrium temperature rather than adding 50 K.
   `./scripts/check.sh` passes (421 client, 487 simulation tests).
+
+### Item 5 result, refractory mix, 2 December 2026
+
+Implemented as described in
+[formation priors](../simulation/planet-composition.md#formation-priors-and-retained-structure):
+each disc draws a core mass fraction of 0.31 ± 0.04 (0.06 lower in the
+alpha-enhanced thick disc and halo), and its planets sit within ± 0.03 of
+it, except Mercury-like stripped mantles (2%, up to 10% close in) and
+Moon-like iron-poor bodies (2%). The uniform 15% to 70% metal share is gone.
+
+Census after the two-disc change and after item 5
+(`data/tmp/g4-4c-after-census.log`, `g4-5a-census.log`):
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Metal-rich planets (metal at least half the mass) | 2,424 (17%) | 391 (2.8%) |
+| Rocky planets | 4,903 | 6,726 |
+| Median metal share, rocky planets | not measured | 0.27 |
+| Median density, metal-rich planets (kg/m³) | not measured | 7,060 |
+
+- **Outliers kept:** metal-rich bodies are now Mercury analogues (metal
+  0.5 to 0.8, median 0.65); iron-poor rocky bodies reach 2% metal.
+- **Radius valley** slightly clearer, as dry cores now share one density:
+  at 1 to 10 Earth fluxes 147, 85, 94 planets in the bins from 1.2 to 2.1
+  Earth radii, then 154, 130, 115.
+- **Sampling noise:** the extra draws per planet re-roll every system. With
+  430 Sun-like hosts, shares of a few percent move by about two points
+  (hosts with a giant 20% to 14%, terrestrial-and-giant systems 4% to 1%)
+  without any change to giant formation.
+- Not done: no link from the host's metallicity itself to the metal share,
+  only from its alpha enhancement; no "Super-Venus" carbon-rich chemistry.
+  `./scripts/check.sh` passes (421 client, 488 simulation tests).
 
 ### Variety targets
 

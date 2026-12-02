@@ -2862,7 +2862,11 @@ before it stops drawing in solids grows with distance, until the disc thins.
 Heavy mass is that typical core times a log-uniform 0.25–4, capped by what is
 left of the budget on its side of the snow line (see [the disc](#the-disc)). Water is `I × uniform(0.05,0.6)` of heavy mass; secondary
 molecules together take a log-uniform 1e-7–0.003 share. The remainder is metal
-and silicate, with metal taking 15–70% of rock. Secondary material is 98% split
+and silicate. Metal's share of rock (the core mass fraction) is the disc's own
+share plus a normal spread of 0.03, clamped to 0.1–0.5, except for rare
+outliers: a stripped mantle like Mercury's (metal 0.5–0.8) with a chance of 2%,
+rising to 10% close in as `0.02 + 0.08/(1+(x/0.2)²)`, and an iron-poor body like
+the Moon (metal 0.02–0.15) with a chance of 2%. Secondary material is 98% split
 between CO₂ and N₂ (5–90% CO₂ share), 1% CH₄ and 1% Ar. No free O₂ is drawn.
 
 Heavy material starts in interior (rock/metal) or unresolved condensed volatiles
@@ -2883,6 +2887,7 @@ neighbours resemble each other and the planet count is an outcome.
 | Outer solids | Base × (1 − share) × `min(M_host, 2)` × `10^[Fe/H]` |
 | Inner solids | Base × share × `min(M_host, 2)^0.3` × `10^(0.5 [Fe/H])` |
 | Typical cores | Each side's solids × its own log-uniform 0.05–0.25: many small planets or a few large. One planet then sits within a factor of four of its local typical core, so a system mixes sizes |
+| Metal share | Core mass fraction of rock: 0.31 ± 0.04 from the host's iron against magnesium and silicon, 0.06 lower for the alpha-enhanced thick disc and halo |
 | Spacing | Typical ratio of neighbouring orbits, log-uniform 1.25–2.8, with ±17% per pair |
 | Extent | Snow line × log-uniform 4–60 |
 | Lifetime | Log-uniform 1–10 Myr, divided by the host's mass above one solar mass (gas accretion) |
@@ -2911,8 +2916,8 @@ outward from where it was proposed. Systems with spacing under 1.45 are
 dynamically cold (low eccentricity and inclination) and half of them are
 resonant chains.
 
-Not modelled: migration, pebble or planetesimal accretion as processes, and any link from metallicity to the planets' own metal share (a later
-step). The metallicity is not yet stored on the star or shown in the inspector.
+Not modelled: migration, and pebble or planetesimal accretion as processes.
+The metallicity is not yet stored on the star or shown in the inspector.
 
 **Gas accretion.** A core gathers gas only as fast as its envelope can cool, so
 the gas/heavy mass ratio follows a cooling-limited law (`materials::gas_ratio`):

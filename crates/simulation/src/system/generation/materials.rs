@@ -48,6 +48,20 @@ pub const CORE_SCATTER: f64 = 4.0;
 pub const SPACING: [f64; 2] = [1.25, 2.8];
 /// Where the planet-forming disc ends, in snow-line distances.
 pub const DISC_EDGE_SNOW: [f64; 2] = [4.0, 60.0];
+/// Metal share of rock (core mass fraction) for a star of solar abundances:
+/// Earth's is 0.32, Venus's and Mars's a little less.
+pub const METAL_SHARE: f64 = 0.31;
+/// Spread of that share between stars, from their spread in iron against
+/// magnesium and silicon, and between planets of one star.
+pub const METAL_SHARE_SPREAD: [f64; 2] = [0.04, 0.03];
+/// Alpha-enhanced stars of the thick disc and halo have less iron against
+/// magnesium and silicon, so their planets have smaller cores.
+pub const ALPHA_ENHANCED_METAL_SHIFT: f64 = -0.06;
+/// Chance that a planet lost much of its mantle in a giant impact, like
+/// Mercury: higher close in, where impacts are fastest.
+pub const STRIPPED_MANTLE_CHANCE: [f64; 2] = [0.02, 0.1];
+/// Chance that a planet formed iron-poor, like the Moon from a mantle.
+pub const IRON_POOR_CHANCE: f64 = 0.02;
 /// The smallest body counted as a planet, in Earth masses (about Pluto).
 pub const LIGHTEST_PLANET_EARTH: f64 = 0.0022;
 
@@ -70,6 +84,8 @@ pub(crate) struct Disc {
     pub inner_solids_earth: f64,
     /// Typical core mass inside the snow line, in Earth masses.
     pub inner_core_earth: f64,
+    /// Typical metal share of rock, from the host's abundances.
+    pub metal_share: f64,
     /// Typical ratio between neighbouring orbits.
     pub spacing: f64,
     pub edge_au: f64,
@@ -101,6 +117,7 @@ impl Disc {
             core_earth: 3.0,
             inner_solids_earth: 10.0,
             inner_core_earth: 1.0,
+            metal_share: METAL_SHARE,
             spacing: 1.6,
             edge_au: 100.0,
         }
@@ -127,6 +144,13 @@ impl Disc {
             core_earth: solids_earth * rng.log_range(CORE_SHARE[0], CORE_SHARE[1]),
             inner_solids_earth,
             inner_core_earth: inner_solids_earth * rng.log_range(CORE_SHARE[0], CORE_SHARE[1]),
+            metal_share: METAL_SHARE
+                + METAL_SHARE_SPREAD[0] * rng.normal()
+                + if matches!(birth.component, Component::ThickDisc | Component::Halo) {
+                    ALPHA_ENHANCED_METAL_SHIFT
+                } else {
+                    0.0
+                },
             spacing: rng.log_range(SPACING[0], SPACING[1]),
             edge_au: snow_au * rng.log_range(DISC_EDGE_SNOW[0], DISC_EDGE_SNOW[1]),
         }
@@ -183,7 +207,17 @@ pub(super) fn draw(
         return None;
     }
     let water = ice * rng.range(0.05, 0.6);
-    let metal = rng.range(0.15, 0.7);
+    // Close to the host's own share, with rare outliers from giant impacts.
+    let stripped = STRIPPED_MANTLE_CHANCE[0]
+        + (STRIPPED_MANTLE_CHANCE[1] - STRIPPED_MANTLE_CHANCE[0]) / (1.0 + (x / 0.2).powi(2));
+    let outlier = rng.unit();
+    let metal = if outlier < stripped {
+        rng.range(0.5, 0.8)
+    } else if outlier < stripped + IRON_POOR_CHANCE {
+        rng.range(0.02, 0.15)
+    } else {
+        (disc.metal_share + METAL_SHARE_SPREAD[1] * rng.normal()).clamp(0.1, 0.5)
+    };
     let secondary = rng.log_range(1e-7, 0.003);
     let co2_share = rng.range(0.05, 0.9);
     let nitrogen_share = 1.0 - co2_share;
@@ -511,5 +545,53 @@ mod tests {
             0.001,
         );
         assert!(scraps.is_none());
+    }
+
+    #[test]
+    fn metal_shares_follow_the_host_with_rare_outliers() {
+        let birth = |component| Birth {
+            component,
+            age_gyr: 4.5,
+        };
+        // Metal share of rock for many planets at one distance round one disc.
+        let shares = |disc: &Disc, x: f64| -> Vec<f64> {
+            (0..2000)
+                .filter_map(|n| {
+                    draw(
+                        &mut Rng::new(&format!("metal:{n}")),
+                        x,
+                        1.0,
+                        1.0,
+                        disc,
+                        f64::INFINITY,
+                    )
+                })
+                .map(|b| {
+                    let metal = b.source().mass_kg(Material::Metal);
+                    metal / (metal + b.source().mass_kg(Material::Silicate))
+                })
+                .collect()
+        };
+        let disc = Disc::draw("metal-host", 1.0, 1.0, &birth(Component::ThinDisc));
+        let warm = shares(&disc, 0.5);
+        let close = shares(&disc, 0.02);
+        let share = |v: &[f64], test: &dyn Fn(f64) -> bool| {
+            v.iter().filter(|&&m| test(m)).count() as f64 / v.len() as f64
+        };
+        // Most planets sit near the host's share; Mercury-like and
+        // Moon-like ones are a few percent, more of the former close in.
+        let near = |m: f64| (m - disc.metal_share).abs() < 0.1;
+        assert!(share(&warm, &near) > 0.9);
+        assert!((0.01..0.06).contains(&share(&warm, &|m| m >= 0.5)));
+        assert!(share(&close, &|m| m >= 0.5) > 2.0 * share(&warm, &|m| m >= 0.5));
+        assert!((0.005..0.04).contains(&share(&warm, &|m| m < 0.15)));
+        // Alpha-enhanced thick-disc stars make smaller cores on average.
+        let mean = |component| {
+            (0..400)
+                .map(|n| Disc::draw(&format!("metal:{n}"), 1.0, 1.0, &birth(component)).metal_share)
+                .sum::<f64>()
+                / 400.0
+        };
+        assert!(mean(Component::ThickDisc) < mean(Component::ThinDisc) - 0.04);
     }
 }
