@@ -626,17 +626,23 @@ fn reverse_order_and_parallel_regeneration_preserve_complete_planets() {
 }
 
 /// One row per census planet, for looking at whole systems offline:
-/// `NS_PLANET_DUMP=path cargo test --release planet_dump -- --ignored`.
+/// `NS_PLANET_DUMP=path cargo test --release planet_dump -- --ignored`,
+/// optionally with `NS_DUMP_SYSTEMS`.
 #[test]
 #[ignore = "writes a diagnostic file"]
 fn planet_dump() {
     use std::fmt::Write as _;
     let path = std::env::var("NS_PLANET_DUMP").expect("NS_PLANET_DUMP");
+    // A larger sample than the census, for rare outcomes: NS_DUMP_SYSTEMS per component.
+    let systems = std::env::var("NS_DUMP_SYSTEMS")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(SYSTEMS_PER_COMPONENT);
     let mut out = String::from(
-        "system\tcomponent\thost\thost_mass\tindex\ta_au\tflux\tmass\theavy\tsource_hhe\thhe\twater\tradius\tclass\tage\tteq\tsurface\tsurface_t\tbar\tgas\tgas_fraction\n",
+        "system\tcomponent\thost\thost_mass\tindex\ta_au\tflux\tmass\theavy\tsource_hhe\thhe\twater\tradius\tclass\tage\tteq\tsurface\tsurface_t\tbar\tgas\tgas_fraction\te\tformed_au\n",
     );
     for component in Component::ALL {
-        for index in 0..SYSTEMS_PER_COMPONENT {
+        for index in 0..systems {
             let key = format!("composition-calibration:{component:?}:{index}");
             let system = galactic_bodies(&key, component);
             for p in &system.planets {
@@ -653,7 +659,7 @@ fn planet_dump() {
                 });
                 writeln!(
                     out,
-                    "{key}\t{component:?}\t{}\t{:.4}\t{}\t{:.5}\t{:.5e}\t{:.5e}\t{:.5e}\t{:.4e}\t{:.4e}\t{:.4e}\t{:.4}\t{}\t{:.4}\t{:.1}\t{}\t{:.1}\t{:.4e}\t{}\t{:.3}",
+                    "{key}\t{component:?}\t{}\t{:.4}\t{}\t{:.5}\t{:.5e}\t{:.5e}\t{:.5e}\t{:.4e}\t{:.4e}\t{:.4e}\t{:.4}\t{}\t{:.4}\t{:.1}\t{}\t{:.1}\t{:.4e}\t{}\t{:.3}\t{:.4}\t{:.5}",
                     p.host,
                     system.mass(&p.host),
                     p.index,
@@ -673,6 +679,8 @@ fn planet_dump() {
                     env.atmosphere.as_ref().map_or(0.0, |a| a.pressure_pa / 1e5),
                     top.map_or("none", |g| g.gas.as_str()),
                     top.map_or(0.0, |g| g.mole_fraction),
+                    b.orbit.eccentricity,
+                    b.formation_distance_au,
                 )
                 .unwrap();
             }

@@ -8,8 +8,8 @@ the table" (decision of 16 November 2026), implemented 17 November 2026 with
 the swap deleted and checked in the game. G4 items 1 (gas loss), 2 (gas
 accretion), 3 (disc budget) and 4 (planet count) implemented 2 December 2026,
 with a tuning pass for the radius valley and a two-disc change for variety
-within systems and items 5 and 6 (refractory and volatile mix) the same day;
-given a quick look in the game after item 4, not since. Items 7 and 8 are
+within systems and items 5 to 7 (refractory mix, volatile mix, dynamics) the
+same day; given a quick look in the game after item 4, not since. Item 8 is
 proposed.**
 Current behaviour
 is described in [planetary systems](../simulation/planetary-systems.md) and the
@@ -1231,6 +1231,39 @@ Variety shares from the planet dump, after item 5 and after item 6
   by water vapour, mostly water-rich bodies. Worth a look against the steam
   and frost rules.
   `./scripts/check.sh` passes (421 client, 489 simulation tests).
+
+### Item 7 result, dynamics, 2 December 2026
+
+Implemented as described in
+[dynamics after the disc](../simulation/planetary-systems.md#dynamics-after-the-disc):
+giant migration (10%), giant scattering (70% with two giants, 60% for a
+lone one), a dynamically hot phase for 30% of giant-free systems, then a
+clearing pass. Gap clearing is that pass: a giant's widened orbit removes
+the lighter neighbour.
+
+Measured on a larger dump (1,024 systems per component,
+`data/tmp/g4-7d-big.tsv`; 1,067 single Sun-like hosts):
+
+| Measure | After item 6 | After item 7 | Observed |
+| --- | --- | --- | --- |
+| Hot giants (under 10 days), single Sun-like hosts | 0.4% | 0.5% | about 0.5 to 1% |
+| Warm giants (10 to 200 days) | 0.4% | 0.8% | about 1% |
+| Giants beyond 10 days with e over 0.3 | almost none (e capped near 0.1 by placement) | 34% | about a third |
+| Mean e, hosts with 1 / 2 / 3 / 5 / 8+ planets | not measured | 0.37 / 0.27 / 0.20 / 0.13 / 0.05 | falls with count |
+| Hosts with 1 or 2 planets, Sun-like / red dwarf | about 1% / 0.6% | 3.8% / 2.3% | |
+
+- **Counts:** 14,180 to 12,351 planets in the census; hosts at the cap of 14
+  down to 3 to 5%.
+- **Classes:** rocky 5,769, sub-Neptune 3,699, water-rich 1,649, envelope
+  world 737, metal-rich 347, gas giant 150.
+- **Radius valley** kept: 131, 80, 82 then 142, 117, 102 at 1 to 10 Earth
+  fluxes.
+- **Not done:** lost planets are removed, not merged; migration is not
+  shown in the inspector (only `formation_distance_au` records it); no
+  Kozai cycles from companions.
+- Provisional results are recomputed for any planet moved or renumbered.
+  The count test asks for single stars with 1 or 2 planets again.
+  `./scripts/check.sh` passes (421 client, 490 simulation tests).
 
 ### Variety targets
 

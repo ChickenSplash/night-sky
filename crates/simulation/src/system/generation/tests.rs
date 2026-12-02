@@ -86,7 +86,7 @@ fn planet_counts_follow_the_disc_from_none_to_the_cap() {
     }
     assert!(single.iter().all(|&c| c <= MAX_PLANETS));
     // Sparse and crowded systems both exist, and most are in between.
-    assert!(single.iter().any(|&c| c <= 3));
+    assert!(single.iter().any(|&c| c <= 2));
     assert!(single.iter().any(|&c| c >= 10));
     single.sort_unstable();
     assert!((3..=8).contains(&single[single.len() / 2]), "{single:?}");
@@ -382,4 +382,31 @@ fn inventories_match_final_structure_and_regenerate_independently_of_order() {
             }
         }
     }
+}
+
+#[test]
+fn lonely_planets_are_eccentric_and_some_giants_migrated() {
+    // Mean eccentricity by planets per host, and giants now well inside
+    // where they formed.
+    let (mut few, mut many, mut migrated) = (Vec::new(), Vec::new(), 0);
+    for (_, _, _, planets) in hosted() {
+        let e = planets.iter().map(|b| b.orbit.eccentricity);
+        match planets.len() {
+            1..=2 => few.extend(e),
+            6.. => many.extend(e),
+            _ => {}
+        }
+        migrated += planets
+            .iter()
+            .filter(|b| b.orbit.semi_major_au < 0.5 * b.formation_distance_au)
+            .count();
+    }
+    let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+    assert!(
+        mean(&few) > 2.0 * mean(&many),
+        "{} {}",
+        mean(&few),
+        mean(&many)
+    );
+    assert!(migrated > 0);
 }

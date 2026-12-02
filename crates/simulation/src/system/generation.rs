@@ -206,6 +206,21 @@ pub(crate) fn system_within(
     let tight = disc.spacing < 1.45;
     let chain = tight && rng.chance(0.5);
     let limit_au = limit_au.min(MAX_SYSTEM_APOAPSIS_AU);
+    let provisional = |id: &str, budget: &Budget, semi_major: f64| {
+        let forcing = super::forcing::Forcing::new(
+            1361.0 * formed.star.luminosity_solar / semi_major.powi(2),
+            0.0,
+            0.3,
+            5.0,
+        )
+        .expect("provisional forcing must be valid");
+        super::physical::initial_result(
+            budget,
+            &forcing.environment(),
+            forcing.revision(id, budget),
+        )
+        .unwrap_or_else(|error| panic!("{id}: formation fallback: {error}"))
+    };
     // Inside and beyond the snow line, each its own budget.
     let mut remaining = [disc.inner_solids_earth, disc.solids_earth];
     let mut bodies: Vec<Body> = Vec::new();
@@ -295,20 +310,8 @@ pub(crate) fn system_within(
         }
         // Provisional formation structure. Reconciled using all-star heating only
         // after assembly; not used for orbital placement or inventory draws.
-        let forcing = super::forcing::Forcing::new(
-            1361.0 * formed.star.luminosity_solar / semi_major.powi(2),
-            0.0,
-            0.3,
-            5.0,
-        )
-        .expect("provisional forcing must be valid");
         let id = format!("{star}/{}", bodies.len());
-        let initial_result = super::physical::initial_result(
-            &budget,
-            &forcing.environment(),
-            forcing.revision(&id, &budget),
-        )
-        .unwrap_or_else(|error| panic!("{id}: formation fallback: {error}"));
+        let initial_result = provisional(&id, &budget, semi_major);
         let orbit = Orbit {
             semi_major_au: semi_major,
             eccentricity,
@@ -340,7 +343,188 @@ pub(crate) fn system_within(
             blowoff: Default::default(),
         });
     }
+    let before: Vec<_> = bodies.iter().map(|b| b.orbit.semi_major_au).collect();
+    evolve(
+        &mut bodies,
+        &mut Rng::new(&format!("{star}:dynamics")),
+        formed,
+        limit_au,
+    );
+    // A body moved or renumbered gets its provisional result again, at its
+    // own orbit and index.
+    for (index, body) in bodies.iter_mut().enumerate() {
+        if before.get(index) != Some(&body.orbit.semi_major_au) {
+            let id = format!("{star}/{index}");
+            body.initial_result = provisional(&id, &body.budget, body.orbit.semi_major_au);
+            body.class = materials::classify(&body.initial_result.record.physical);
+            body.radius_km = body.initial_result.record.physical.reference_radius_m / 1000.0;
+        }
+    }
     bodies
+}
+
+/// A giant this far inside the snow line or closer, at most, as a share of
+/// all giants formed beyond it: disc migration carries some to warm and hot
+/// orbits (hot Jupiters orbit about 1% of Sun-like stars).
+const MIGRATION_CHANCE: f64 = 0.1;
+/// Where a migrating giant stops, as an orbital period in days.
+const MIGRATION_PERIOD_DAYS: [f64; 2] = [2.5, 200.0];
+/// Chance that two or more giants go unstable and scatter, ejecting one: the
+/// cause of the wide spread in giants' eccentricities (Jurić and Tremaine 2008).
+const SCATTER_CHANCE: f64 = 0.7;
+/// Chance that a lone giant scattered away a neighbour, leaving it
+/// eccentric: most known giants have no giant companion, yet their
+/// eccentricities are as broad as those of pairs.
+const LONE_SCATTER_CHANCE: f64 = 0.6;
+/// Chance that a system of small planets went through a phase of mutual
+/// instability after the gas left, ending with fewer, more eccentric planets:
+/// the dynamically hot half of the "Kepler dichotomy" (Johansen et al. 2012).
+const HOT_SYSTEM_CHANCE: f64 = 0.3;
+/// Rayleigh scale of eccentricity in a dynamically hot system.
+const HOT_SYSTEM_ECCENTRICITY: f64 = 0.25;
+/// Rayleigh scale of a scattered giant's eccentricity.
+const SCATTERED_ECCENTRICITY: f64 = 0.3;
+/// Hot and warm giants from disc migration keep near-circular orbits.
+const MIGRATED_ECCENTRICITY: f64 = 0.02;
+
+fn gas_fraction(body: &Body) -> f64 {
+    let source = body.budget.source();
+    (source.mass_kg(super::composition::Material::Hydrogen)
+        + source.mass_kg(super::composition::Material::Helium))
+        / source.total_mass_kg()
+}
+
+/// Giants reshape a system once the disc has gone: some migrate inward
+/// through it, sweeping up the planets in their path, and where two or more
+/// form, they may scatter, ejecting one and leaving the rest eccentric. Any
+/// neighbours left too close then lose the lighter planet. A migrated giant
+/// keeps its `formation_distance_au`.
+fn evolve(bodies: &mut Vec<Body>, rng: &mut Rng, formed: &Formation, limit_au: f64) {
+    let (star, snow) = (formed.star.mass_solar, formed.snow_au);
+    let giant = |b: &Body| gas_fraction(b) >= 0.5;
+    let original: Vec<f64> = bodies.iter().map(|b| b.formation_distance_au).collect();
+    // Migration, innermost giant first: one that moves stops the rest.
+    if let Some(i) = bodies
+        .iter()
+        .position(|b| giant(b) && b.formation_distance_au >= snow)
+        && rng.chance(MIGRATION_CHANCE)
+    {
+        let days = rng.log_range(MIGRATION_PERIOD_DAYS[0], MIGRATION_PERIOD_DAYS[1]);
+        let to = (star * (days / 365.25).powi(2))
+            .cbrt()
+            .max(formed.inner_au * rng.range(1.1, 1.4));
+        let from = bodies[i].orbit.semi_major_au;
+        if to < from {
+            bodies[i].orbit.semi_major_au = to;
+            bodies[i].orbit.eccentricity = rng.rayleigh(MIGRATED_ECCENTRICITY).min(0.1);
+            bodies[i].resonance = None;
+            // Planets in its path are pushed in, scattered or swallowed.
+            let mut k = 0;
+            bodies.retain(|b| {
+                k += 1;
+                k - 1 == i || !(to * 0.7..from).contains(&b.orbit.semi_major_au)
+            });
+        }
+    }
+    // Scattering among giants: the lightest is ejected and the survivors
+    // carry off its orbital energy into eccentric orbits.
+    let giants: Vec<usize> = (0..bodies.len())
+        // Not one that migrated, whose disc damped it as it moved.
+        .filter(|&i| {
+            giant(&bodies[i]) && bodies[i].orbit.semi_major_au >= bodies[i].formation_distance_au
+        })
+        .collect();
+    let mut scattered = Vec::new();
+    let lone = giants.len() == 1 && bodies.len() >= 2 && rng.chance(LONE_SCATTER_CHANCE);
+    if (giants.len() >= 2 && rng.chance(SCATTER_CHANCE)) || lone {
+        // The ejected planet: the lightest giant, or a lone giant's nearest
+        // neighbour.
+        let lightest = if lone {
+            let g = giants[0];
+            let a = bodies[g].orbit.semi_major_au;
+            (0..bodies.len())
+                .filter(|&i| i != g)
+                .min_by(|&x, &y| {
+                    let gap = |i: usize| (bodies[i].orbit.semi_major_au / a).ln().abs();
+                    gap(x).total_cmp(&gap(y))
+                })
+                .unwrap()
+        } else {
+            *giants
+                .iter()
+                .min_by(|&&a, &&b| bodies[a].mass_earth.total_cmp(&bodies[b].mass_earth))
+                .unwrap()
+        };
+        for &i in giants.iter().filter(|&&i| i != lightest) {
+            let orbit = &mut bodies[i].orbit;
+            orbit.semi_major_au = (orbit.semi_major_au * rng.range(0.7, 1.0))
+                .max(orbit.semi_major_au.min(formed.inner_au * 1.05));
+            // Keep periapsis outside the inner edge and apoapsis inside the
+            // stable zone.
+            let room = (1.0 - formed.inner_au / orbit.semi_major_au)
+                .min(limit_au * (1.0 - 1e-9) / orbit.semi_major_au - 1.0)
+                .clamp(0.0, 0.8);
+            orbit.eccentricity = rng.rayleigh(SCATTERED_ECCENTRICITY).min(room);
+            scattered.push(orbit.semi_major_au);
+            bodies[i].resonance = None;
+        }
+        bodies.remove(lightest);
+    }
+    // Without giants, some systems of small planets went unstable after the
+    // gas left; the stability pass below then thins them.
+    if giants.is_empty() && bodies.len() >= 2 && rng.chance(HOT_SYSTEM_CHANCE) {
+        for body in bodies.iter_mut() {
+            let room = (1.0 - formed.inner_au / body.orbit.semi_major_au)
+                .min(limit_au * (1.0 - 1e-9) / body.orbit.semi_major_au - 1.0)
+                .clamp(0.0, 0.5);
+            body.orbit.eccentricity = rng.rayleigh(HOT_SYSTEM_ECCENTRICITY).min(room);
+            body.orbit.inclination_rad = rng.rayleigh(0.08).min(0.35);
+        }
+    }
+    // Small planets near an eccentric giant are stirred up too.
+    for body in bodies.iter_mut() {
+        if !giant(body)
+            && scattered
+                .iter()
+                .any(|&a| (a / 3.0..a * 3.0).contains(&body.orbit.semi_major_au))
+        {
+            let room = (1.0 - formed.inner_au / body.orbit.semi_major_au)
+                .min(limit_au * (1.0 - 1e-9) / body.orbit.semi_major_au - 1.0)
+                .clamp(0.0, 0.4);
+            body.orbit.eccentricity = body.orbit.eccentricity.max(rng.rayleigh(0.1).min(room));
+        }
+    }
+    bodies.sort_by(|a, b| a.orbit.semi_major_au.total_cmp(&b.orbit.semi_major_au));
+    // Neighbours now too close or crossing: the lighter one is lost.
+    while let Some(i) = (1..bodies.len()).find(|&i| {
+        let (inner, outer) = (&bodies[i - 1], &bodies[i]);
+        !stable(
+            inner,
+            outer.orbit.semi_major_au,
+            outer.orbit.eccentricity,
+            outer.formation_mass_earth,
+            star,
+        )
+    }) {
+        let lighter = if bodies[i - 1].formation_mass_earth < bodies[i].formation_mass_earth {
+            i - 1
+        } else {
+            i
+        };
+        bodies.remove(lighter);
+    }
+    // A resonance is with the next planet in; it holds only if that
+    // neighbour is still the one it formed beside.
+    for i in 0..bodies.len() {
+        let inner_now = i.checked_sub(1).map(|j| bodies[j].formation_distance_au);
+        let at = original
+            .iter()
+            .position(|&d| d == bodies[i].formation_distance_au);
+        let inner_then = at.and_then(|k| k.checked_sub(1)).map(|k| original[k]);
+        if inner_now != inner_then {
+            bodies[i].resonance = None;
+        }
+    }
 }
 
 /// Rotation and axial tilt, after the Solar System and exoplanet tidal theory.

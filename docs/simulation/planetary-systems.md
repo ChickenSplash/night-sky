@@ -56,6 +56,9 @@ accreting into planets. For each permitted host (a star or close pair):
     (greenhouse temperature, gas and frost, blow-off, layered route) and becomes the
     planet's result (`Planet::initial_result`); mass, radius, inertia,
     atmosphere and spin are all installed from it together.
+7a. Before that, [giants reshape the system](#dynamics-after-the-disc):
+   some migrate inward, some scatter, and neighbours left too close lose the
+   lighter planet.
 8. Recheck stability using final retained masses. Escape only reduces masses,
    so the formation-mass spacing remains conservative.
 
@@ -63,6 +66,32 @@ The count is an outcome, not a target: a poor disc makes one or two small
 planets, a rich one fills its room, and a companion may leave fewer or none.
 Different hosts in one multiple system each contribute planets. Nothing is
 placed beyond 1,000 AU; there is no compact retry.
+
+### Dynamics after the disc
+
+Once a host's planets are placed (`generation::evolve`, seeded `{host}:dynamics`):
+
+- **Migration:** with a 10% chance, the innermost giant formed beyond the
+  snow line moves in through the disc to an orbit of 2.5 to 200 days
+  (log-uniform), near-circular (Rayleigh 0.02). Planets between 0.7 times
+  its new orbit and its old one are swept away. Its `formation_distance_au`
+  keeps where it formed. About 0.5% of single Sun-like stars get a hot
+  giant (under 10 days) and 0.8% a warm one, near the observed rates.
+- **Giant scattering:** with two or more giants, a 70% chance that the
+  lightest is ejected; a lone giant has a 60% chance of having ejected its
+  nearest neighbour. Survivors move in by up to 30% and take Rayleigh 0.3
+  eccentricities, which stir small planets within a factor of three of
+  their orbit (Rayleigh 0.1). About a third of giants beyond 10 days end
+  above 0.3 (Jurić and Tremaine 2008).
+- **Dynamically hot systems:** a system without giants has a 30% chance of
+  a late instability: eccentricities Rayleigh 0.25, inclinations Rayleigh
+  0.08 rad (Johansen et al. 2012).
+- **Clearing:** neighbours that now fail the spacing test lose the lighter
+  planet, so mean eccentricity falls with planet count (0.37 for one,
+  0.05 for eight or more, round Sun-like stars) and sparse systems exist.
+  Lost planets are removed, not merged: collisions are not modelled.
+- Eccentricities stay within the host's inner edge and stable zone.
+  Resonances hold only while the planet's inner neighbour is unchanged.
 
 ### The formation snow line
 
