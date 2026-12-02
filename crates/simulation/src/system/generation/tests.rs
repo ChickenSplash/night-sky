@@ -233,7 +233,8 @@ fn formation_water_follows_the_proposed_snow_line_not_relocated_orbit() {
             continue;
         }
         let formed = formation(&star_id("list", page));
-        for body in bodies {
+        // A merger carries its partner's water from wherever that formed.
+        for body in bodies.iter().filter(|b| b.mergers == 0) {
             use crate::system::composition::Material;
             let source = body.budget.source();
             let heavy = source.total_mass_kg()
@@ -409,4 +410,26 @@ fn lonely_planets_are_eccentric_and_some_giants_migrated() {
         mean(&many)
     );
     assert!(migrated > 0);
+}
+
+#[test]
+fn unstable_neighbours_merge_close_in_and_are_lost_far_out() {
+    // Collisions happen where orbits are fast: merged planets sit closer in
+    // than planets in general, and a merger adds both planets' material.
+    let (mut merged, mut all) = (Vec::new(), Vec::new());
+    for (_, _, _, planets) in hosted() {
+        for body in &planets {
+            all.push(body.orbit.semi_major_au);
+            if body.mergers > 0 {
+                merged.push(body.orbit.semi_major_au);
+                assert!(body.mass_earth <= body.formation_mass_earth);
+            }
+        }
+    }
+    let median = |v: &mut Vec<f64>| {
+        v.sort_by(f64::total_cmp);
+        v[v.len() / 2]
+    };
+    assert!(!merged.is_empty());
+    assert!(median(&mut merged) < median(&mut all));
 }

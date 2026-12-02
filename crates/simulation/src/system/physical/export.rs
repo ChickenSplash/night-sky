@@ -26,6 +26,10 @@ pub(crate) fn export_planet(
         initial_result: Some(hosted.body.initial_result),
         resonance: hosted.body.resonance,
         spin: hosted.body.spin,
+        history: Some(space_shared::History {
+            formed_au: hosted.body.formation_distance_au,
+            mergers: u32::from(hosted.body.mergers),
+        }),
         task,
     };
     if let Err(error) = super::validate(&planet) {

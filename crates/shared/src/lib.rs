@@ -132,7 +132,20 @@ pub struct Planet {
     /// Period ratio with the next planet in, outer:inner.
     pub resonance: Option<[u32; 2]>,
     pub spin: Spin,
+    /// How it came to be where it is; absent in older or hand-built records.
+    #[serde(default)]
+    pub history: Option<History>,
     pub task: Option<Task>,
+}
+
+/// A planet's dynamical history after its disc dispersed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct History {
+    /// Semi-major axis where it formed. Far from today's orbit means it
+    /// migrated through the disc or was scattered.
+    pub formed_au: f64,
+    /// Planets that collided with it and merged into it.
+    pub mergers: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

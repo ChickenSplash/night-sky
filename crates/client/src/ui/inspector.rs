@@ -353,6 +353,34 @@ fn describe_with(
                         format!("{p}:{q} with inner neighbour"),
                     );
                 }
+                if let Some(history) = planet.history {
+                    let now = planet.orbit.semi_major_au;
+                    // Placement shifts orbits a little from where they
+                    // formed; only migration through the disc moves a
+                    // planet this far in.
+                    if history.formed_au >= 1.5 * now {
+                        info.field(
+                            "orbit.formed",
+                            "Formed at",
+                            None,
+                            format!(
+                                "{} (migrated inward)",
+                                crate::format::au_text(history.formed_au)
+                            ),
+                        );
+                    }
+                    if history.mergers > 0 {
+                        info.field(
+                            "orbit.mergers",
+                            "Collisions",
+                            None,
+                            match history.mergers {
+                                1 => "Merged with 1 planet after formation".to_owned(),
+                                n => format!("Merged with {n} planets after formation"),
+                            },
+                        );
+                    }
+                }
                 atmosphere::facts(&mut info, planet.environment.as_ref());
                 planet_layout::organise(&mut info, planet);
                 info.section = Section::Overview;
@@ -884,6 +912,34 @@ mod tests {
                 .any(|f| f.id == "composition.density" && matches!(f.value, Value::Unknown(_)))
         );
         assert!(!unknown.rows().any(|(_, value)| value == "0.0 kg/m³"));
+    }
+
+    #[test]
+    fn migration_and_mergers_show_only_when_they_happened() {
+        let mut galaxy = space_simulation::demo_galaxy();
+        let object = ObjectRef::Planet {
+            id: galaxy.systems[0].planets[0].id.clone(),
+        };
+        let shown = |galaxy: &space_shared::Galaxy, id: &str| {
+            describe(&object, galaxy, None, Now::none())
+                .fields
+                .iter()
+                .any(|f| f.id == id)
+        };
+        let planet = &mut galaxy.systems[0].planets[0];
+        let a = planet.orbit.semi_major_au;
+        planet.history = Some(space_shared::History {
+            formed_au: 1.1 * a,
+            mergers: 0,
+        });
+        assert!(!shown(&galaxy, "orbit.formed"));
+        assert!(!shown(&galaxy, "orbit.mergers"));
+        galaxy.systems[0].planets[0].history = Some(space_shared::History {
+            formed_au: 4.0 * a,
+            mergers: 2,
+        });
+        assert!(shown(&galaxy, "orbit.formed"));
+        assert!(shown(&galaxy, "orbit.mergers"));
     }
 
     #[test]

@@ -1293,6 +1293,31 @@ The physics revision key is now `generation_physics_v6`.
 - Not done: abiotic oxygen atmospheres. The budgets allow no reactions, so
   the oxygen left behind is not made into O2.
 
+### Collisions and history in the inspector, 2 December 2026
+
+Unstable neighbours used to lose the lighter planet outright. Now a close
+pair whose heavier planet's escape speed is under its orbital speed
+collides and merges (budgets add, eccentricity mass-weighted, clamped to
+the stable zone); farther out the lighter one is still ejected.
+
+| Measure (census) | Before | After |
+| --- | --- | --- |
+| Planets | 12,351 | 12,345 |
+| Merger products | 0 | 963 (7.8%), 1 to 5 mergers each |
+| Mean e, red dwarf hosts with 1 planet | 0.19 | 0.17 |
+| Giants beyond 10 days with e over 0.3, Sun-like | 42% | 42% |
+
+- A first try halved the merged eccentricity as impact damping. That
+  circularised single red-dwarf planets (mean e 0.035, against about 0.3
+  observed for single-planet systems), so it was dropped.
+- The shared `Planet` gains `history` (formation distance, merger count).
+  The inspector shows "Formed at ... (migrated inward)" when a planet formed
+  at least 1.5 times farther out, and "Collisions" for merger products.
+  Placement already shifts about 2% of planets by more than 25% from their
+  proposed formation distance, so smaller moves are not shown.
+- Not done: impacts do not strip mantles or envelopes; giants do not
+  swallow the planets they sweep up while migrating (those are removed).
+
 ### Variety targets
 
 Realism must not flatten the population. Each G4 census reports the share of

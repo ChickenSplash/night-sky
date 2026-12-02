@@ -83,6 +83,7 @@ fn body() -> Body {
         retention_solve: RetentionSolve::NoEnvelope,
         decision: crate::system::structure::prototype::Decision::Undecided,
         blowoff: Default::default(),
+        mergers: 0,
     }
 }
 

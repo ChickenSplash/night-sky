@@ -89,7 +89,16 @@ Once a host's planets are placed (`generation::evolve`, seeded `{host}:dynamics`
 - **Clearing:** neighbours that now fail the spacing test lose the lighter
   planet, so mean eccentricity falls with planet count (0.37 for one,
   0.05 for eight or more, round Sun-like stars) and sparse systems exist.
-  Lost planets are removed, not merged: collisions are not modelled.
+  Where the heavier planet's escape speed is under its orbital speed (a
+  Safronov number under one; Ford and Rasio 2008), the pair collides and
+  merges: budgets add, the orbit is the heavier planet's and eccentricity
+  is the mass-weighted mean. Farther out the lighter planet is ejected.
+  About 8% of planets are merger products, mostly close in. A merger above
+  the host's mass cap is an ejection instead.
+- The client receives `History` (formation distance and merger count). The
+  inspector shows "Formed at" for a planet that formed at least 1.5 times
+  farther out (placement alone shifts orbits by less), and "Collisions"
+  for a merger product.
 - Eccentricities stay within the host's inner edge and stable zone.
   Resonances hold only while the planet's inner neighbour is unchanged.
 

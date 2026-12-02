@@ -92,6 +92,8 @@ pub struct Body {
     pub decision: super::structure::prototype::Decision,
     /// Stripped from an unbound column; already counted in the budget's escape.
     pub blowoff: super::composition::Inventory,
+    /// Planets that collided with this one after the disc and merged into it.
+    pub mergers: u8,
 }
 
 impl Body {
@@ -341,19 +343,23 @@ pub(crate) fn system_within(
             retention_solve: RetentionSolve::NoEnvelope,
             decision: super::structure::prototype::Decision::Undecided,
             blowoff: Default::default(),
+            mergers: 0,
         });
     }
-    let before: Vec<_> = bodies.iter().map(|b| b.orbit.semi_major_au).collect();
+    let before: Vec<_> = bodies
+        .iter()
+        .map(|b| (b.orbit.semi_major_au, b.mergers))
+        .collect();
     evolve(
         &mut bodies,
         &mut Rng::new(&format!("{star}:dynamics")),
         formed,
         limit_au,
     );
-    // A body moved or renumbered gets its provisional result again, at its
-    // own orbit and index.
+    // A body moved, merged or renumbered gets its provisional result again,
+    // at its own orbit and index.
     for (index, body) in bodies.iter_mut().enumerate() {
-        if before.get(index) != Some(&body.orbit.semi_major_au) {
+        if before.get(index) != Some(&(body.orbit.semi_major_au, body.mergers)) {
             let id = format!("{star}/{index}");
             body.initial_result = provisional(&id, &body.budget, body.orbit.semi_major_au);
             body.class = materials::classify(&body.initial_result.record.physical);
@@ -506,12 +512,27 @@ fn evolve(bodies: &mut Vec<Body>, rng: &mut Rng, formed: &Formation, limit_au: f
             star,
         )
     }) {
-        let lighter = if bodies[i - 1].formation_mass_earth < bodies[i].formation_mass_earth {
-            i - 1
+        let (heavier, lighter) =
+            if bodies[i - 1].formation_mass_earth < bodies[i].formation_mass_earth {
+                (i, i - 1)
+            } else {
+                (i - 1, i)
+            };
+        let lost = bodies.remove(lighter);
+        let into = &mut bodies[if heavier > lighter {
+            heavier - 1
         } else {
-            i
-        };
-        bodies.remove(lighter);
+            heavier
+        }];
+        let cap = MAX_MASS_RATIO * star / EARTH_MASS_SOLAR;
+        if collides(into, star) && into.formation_mass_earth + lost.formation_mass_earth <= cap {
+            merge(into, &lost);
+            let a = into.orbit.semi_major_au;
+            let room = (1.0 - formed.inner_au / a)
+                .min(limit_au * (1.0 - 1e-9) / a - 1.0)
+                .clamp(0.0, 0.8);
+            into.orbit.eccentricity = into.orbit.eccentricity.min(room);
+        }
     }
     // A resonance is with the next planet in; it holds only if that
     // neighbour is still the one it formed beside.
@@ -525,6 +546,47 @@ fn evolve(bodies: &mut Vec<Body>, rng: &mut Rng, formed: &Formation, limit_au: f
             bodies[i].resonance = None;
         }
     }
+}
+
+/// Whether a close encounter with this planet ends in a collision rather
+/// than an ejection: true where its escape speed is under its orbital speed,
+/// a Safronov number under one (Ford and Rasio 2008; Petrovich et al. 2014).
+/// Close in, unstable planets merge; far out, they are thrown out.
+fn collides(body: &Body, star: f64) -> bool {
+    let escape = 2.0 * body.formation_mass_earth * EARTH_MASS_SOLAR
+        / (body.radius_km * 1_000.0 / crate::units::AU_METRES);
+    let orbital = star / body.orbit.semi_major_au;
+    escape < 2.0 * orbital
+}
+
+/// Two planets that collide become one, with both budgets. The orbit is the
+/// heavier planet's, with eccentricity averaged by mass.
+fn merge(into: &mut Body, lost: &Body) {
+    use super::composition::Reservoir;
+    let add = |reservoir| {
+        into.budget
+            .reservoir(reservoir)
+            .checked_add(lost.budget.reservoir(reservoir))
+            .expect("merged inventories")
+    };
+    into.budget = Budget::new(
+        into.budget
+            .source()
+            .checked_add(lost.budget.source())
+            .expect("merged source"),
+        add(Reservoir::Interior),
+        add(Reservoir::CondensedVolatiles),
+        add(Reservoir::Gas),
+    )
+    .expect("merged budget");
+    let total = into.formation_mass_earth + lost.formation_mass_earth;
+    into.orbit.eccentricity = (into.orbit.eccentricity * into.formation_mass_earth
+        + lost.orbit.eccentricity * lost.formation_mass_earth)
+        / total;
+    into.mass_earth += lost.mass_earth;
+    into.formation_mass_earth = total;
+    into.resonance = None;
+    into.mergers = into.mergers.saturating_add(1 + lost.mergers);
 }
 
 /// Rotation and axial tilt, after the Solar System and exoplanet tidal theory.

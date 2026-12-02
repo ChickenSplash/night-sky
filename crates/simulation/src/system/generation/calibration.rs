@@ -642,7 +642,7 @@ fn planet_dump() {
         .and_then(|n| n.parse().ok())
         .unwrap_or(SYSTEMS_PER_COMPONENT);
     let mut out = String::from(
-        "system\tcomponent\thost\thost_mass\tindex\ta_au\tflux\tmass\theavy\tsource_hhe\thhe\twater\tradius\tclass\tage\tteq\tsurface\tsurface_t\tbar\tgas\tgas_fraction\te\tformed_au\n",
+        "system\tcomponent\thost\thost_mass\tindex\ta_au\tflux\tmass\theavy\tsource_hhe\thhe\twater\tradius\tclass\tage\tteq\tsurface\tsurface_t\tbar\tgas\tgas_fraction\te\tformed_au\tmergers\n",
     );
     for component in Component::ALL {
         for index in 0..systems {
@@ -662,7 +662,7 @@ fn planet_dump() {
                 });
                 writeln!(
                     out,
-                    "{key}\t{component:?}\t{}\t{:.4}\t{}\t{:.5}\t{:.5e}\t{:.5e}\t{:.5e}\t{:.4e}\t{:.4e}\t{:.4e}\t{:.4}\t{}\t{:.4}\t{:.1}\t{}\t{:.1}\t{:.4e}\t{}\t{:.3}\t{:.4}\t{:.5}",
+                    "{key}\t{component:?}\t{}\t{:.4}\t{}\t{:.5}\t{:.5e}\t{:.5e}\t{:.5e}\t{:.4e}\t{:.4e}\t{:.4e}\t{:.4}\t{}\t{:.4}\t{:.1}\t{}\t{:.1}\t{:.4e}\t{}\t{:.3}\t{:.4}\t{:.5}\t{}",
                     p.host,
                     system.mass(&p.host),
                     p.index,
@@ -684,6 +684,7 @@ fn planet_dump() {
                     top.map_or(0.0, |g| g.mole_fraction),
                     b.orbit.eccentricity,
                     b.formation_distance_au,
+                    b.mergers,
                 )
                 .unwrap();
             }
