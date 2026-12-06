@@ -4,6 +4,7 @@
 pub mod background;
 pub mod clock;
 pub mod craft;
+pub mod fixtures;
 pub mod galaxy;
 pub mod light;
 pub mod objects;

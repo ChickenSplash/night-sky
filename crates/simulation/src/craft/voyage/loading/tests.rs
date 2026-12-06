@@ -32,7 +32,7 @@ fn voyage() -> Voyage {
         },
         0,
     );
-    let field = Field::new(crate::demo_galaxy().systems.remove(0), 0);
+    let field = Field::new(crate::fixtures::single(), 0);
     Voyage::new(craft, field, [0.5; 3])
 }
 

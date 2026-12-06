@@ -169,13 +169,8 @@ fn a_prediction_runs_in_slices_and_says_how_far_it_got() {
 
 /// Prescribed Sun/Earth scales, independent of generated population changes.
 fn planet_field() -> (Field, Planet) {
-    let galaxy = crate::demo_galaxy();
-    let (system, planet) = galaxy
-        .systems
-        .iter()
-        .flat_map(|s| s.planets.iter().map(move |p| (s, p)))
-        .find(|(s, p)| s.barycentres_on(p.page).next().is_none() && p.mass_earth > 0.5)
-        .unwrap();
+    let system = crate::fixtures::single();
+    let planet = system.planets.iter().find(|p| p.mass_earth > 0.5).unwrap();
     let mut system = system.clone();
     let id = planet.id.clone();
     let planet = system.planets.iter_mut().find(|p| p.id == id).unwrap();

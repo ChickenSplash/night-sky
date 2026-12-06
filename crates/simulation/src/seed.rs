@@ -96,7 +96,6 @@ pub(crate) fn mix(mut z: u64) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::star_id;
     use std::f64::consts::PI;
 
     // Fixed values from before the module moves. Keys and random draws must not
@@ -142,10 +141,10 @@ mod tests {
 
     #[test]
     fn system_poles_are_stable_and_isotropic() {
-        let tilt = |page| plane_tilt(&star_id("list", page));
+        let tilt = |index| plane_tilt(&format!("g3c020000008a.2.{index}"));
         assert_eq!(tilt(3), tilt(3));
         assert_ne!(tilt(0), tilt(1));
-        // Pages of one list are as independent as separate lists.
+        // Neighbouring stars of one cell are as independent as distant ones.
         let tilts: Vec<_> = (0..4000).map(tilt).collect();
         assert!(tilts.iter().all(|t| (0.0..=PI).contains(&t[0])));
         // Uniform poles have cos(inclination) uniform on [-1, 1].

@@ -32,9 +32,8 @@ fn earth() -> Planet {
 
 #[test]
 fn generated_clearance_uses_enclosed_reference_gravity_not_exterior_total_mass() {
-    let galaxy = crate::demo_galaxy();
-    let world = galaxy
-        .systems
+    let systems = crate::fixtures::all();
+    let world = systems
         .iter()
         .flat_map(|s| &s.planets)
         .find(|p| {

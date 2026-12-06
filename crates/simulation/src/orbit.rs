@@ -247,7 +247,7 @@ pub fn planet_period(system: &StarSystem, planet: &Planet) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{SUN_GM, demo_galaxy};
+    use crate::SUN_GM;
     fn orbit() -> Orbit {
         Orbit {
             semi_major_au: 1.0,
@@ -303,9 +303,9 @@ mod tests {
 
     #[test]
     fn multiple_stars_orbit_their_barycentres() {
-        let galaxy = demo_galaxy();
+        let systems = crate::fixtures::multiples();
         let mut checked = 0;
-        for system in &galaxy.systems {
+        for system in &systems {
             for page in system.pages() {
                 if system.barycentres_on(page).next().is_none() {
                     continue;
@@ -394,9 +394,10 @@ mod tests {
 
     #[test]
     fn stars_barycentres_and_planets_report_their_velocities() {
-        let galaxy = demo_galaxy();
+        let mut systems = crate::fixtures::multiples();
+        systems.extend(crate::fixtures::all());
         let mut multiples = 0;
-        for system in &galaxy.systems {
+        for system in &systems {
             for page in system.pages() {
                 multiples += usize::from(system.barycentres_on(page).next().is_some());
                 for seconds in [0.0, 3.3e9] {

@@ -239,7 +239,7 @@ mod tests {
         }
         // Centrally condensed envelopes are physical, not malformed records.
         planet.physical = Some(
-            crate::demo_galaxy().systems[0].planets[0]
+            crate::fixtures::single().planets[0]
                 .physical
                 .clone()
                 .unwrap(),

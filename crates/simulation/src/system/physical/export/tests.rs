@@ -6,7 +6,10 @@ use space_shared::ResultProvenance;
 fn every_export_projects_one_validated_result() {
     let mut compared = 0;
     for seed in 0..8 {
-        let bodies = crate::bodies(&format!("initial-result-export:{seed}"));
+        let bodies = crate::galactic_bodies(
+            &format!("initial-result-export:{seed}"),
+            crate::galaxy::Component::ThinDisc,
+        );
         for hosted in bodies.planets {
             let expected = hosted.body.initial_result.clone();
             let budget = hosted.body.budget;

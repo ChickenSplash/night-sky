@@ -786,57 +786,6 @@ fn a_route_to_another_system_waits_for_it_then_enters_on_the_slowdown_on_time() 
 }
 
 #[test]
-fn a_charted_list_page_is_flown_to_from_galactic_space() {
-    let lists = crate::demo_galaxy();
-    let list = &lists.systems[0];
-    let page = list.first_page();
-    let page_star = page_star_id(list, page);
-    // An airless body: a hot, extended column can leave no safe standoff
-    // inside a close-in planet's orbit reach, which is refused by design.
-    let target = list
-        .on_page(page)
-        .find(|p| {
-            p.environment
-                .as_ref()
-                .is_some_and(|e| e.atmosphere.is_none())
-        })
-        .or_else(|| list.on_page(page).last())
-        .unwrap()
-        .id
-        .clone();
-    let mut library = Library::new(lists.clone());
-    library.supply(&Wait::Star(page_star.clone()));
-    let candidate = library.locate(&page_star).unwrap().unwrap().clone();
-    // Half a light year out, in galactic space.
-    let origin = (DVec3::from_array(candidate.position_pc)
-        + DVec3::new(0.5, 0.0, 0.0) * LY_METRES / PC_METRES)
-        .to_array();
-    let mut craft = Craft::new(
-        "craft-1".into(),
-        "Ship 1".into(),
-        CraftKind::Ship,
-        Frame::Galaxy { origin_pc: origin },
-        0,
-    );
-    craft.place(State::default(), 0);
-    let mut voyage = Voyage::new(craft, arrival(&star()).field, origin);
-    voyage.order(0, warp_to(&target, false, None)).unwrap();
-    let start = voyage.field.clone();
-    let trip = fly_trip(&mut voyage, &mut |v| library.step(v), &start);
-    let route = voyage.craft.route.as_ref().unwrap();
-    assert_eq!(route.stage, Stage::Arrived, "{route:?}");
-    assert_eq!(voyage.craft.frame.star(), page_star);
-    // The charted page's bodies, not the generated ones it replaces.
-    assert_eq!(voyage.field.system(), list);
-    assert!(
-        (trip.seconds - route.trip_s).abs() < 0.5,
-        "{} s of {}",
-        trip.seconds,
-        route.trip_s
-    );
-}
-
-#[test]
 fn leaving_from_behind_a_planet_for_another_system_climbs_round_it() {
     let star = star();
     let (candidate, system) = neighbour(&star);

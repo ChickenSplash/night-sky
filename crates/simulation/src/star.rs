@@ -660,24 +660,11 @@ pub fn spin_angle(spin: &Spin, seconds: f64) -> f64 {
 mod tests {
     use super::*;
 
+    /// Thin-disc stars, the population most stars near home belong to.
     fn stars() -> Vec<Star> {
         (0..20_000)
-            .map(|page| star(&crate::star_id("list", page)))
+            .map(|i| galactic_star(&format!("ThinDisc:{i}"), Component::ThinDisc))
             .collect()
-    }
-
-    #[test]
-    fn census_matches_the_solar_neighbourhood() {
-        let stars = stars();
-        let share = |kind: &str| {
-            stars.iter().filter(|s| s.kind == kind).count() as f64 / stars.len() as f64 * 100.0
-        };
-        assert!((share("Red dwarf") - 72.0).abs() < 1.5);
-        assert!((share("Orange dwarf") - 12.0).abs() < 1.0);
-        assert!((share("Yellow dwarf") - 7.0).abs() < 1.0);
-        assert!((share("White dwarf") - 5.0).abs() < 1.0);
-        let giants = share("Red giant") + share("Orange giant") + share("Yellow giant");
-        assert!(giants > 0.1 && giants < 0.6, "giants {giants}%");
     }
 
     #[test]

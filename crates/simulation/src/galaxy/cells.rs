@@ -998,7 +998,7 @@ mod tests {
             parse_cell_star(&id),
             Some((Cell::containing(12, home).unwrap(), Component::Halo, 42))
         );
-        assert_eq!(parse_cell_star("list:page-0"), None);
+        assert_eq!(parse_cell_star("elsewhere"), None);
     }
 
     #[test]

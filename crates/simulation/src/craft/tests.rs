@@ -201,15 +201,10 @@ fn gravity_is_finite_and_continuous_inside_a_body() {
     assert_eq!(a(0.0), 0.0);
 }
 
-/// A demo planet of a single star, with its system's field.
+/// A planet of a single star, with its system's field.
 fn planet_field() -> (Field, Planet) {
-    let galaxy = crate::demo_galaxy();
-    let (system, planet) = galaxy
-        .systems
-        .iter()
-        .flat_map(|s| s.planets.iter().map(move |p| (s, p)))
-        .find(|(s, p)| s.barycentres_on(p.page).next().is_none() && p.mass_earth > 0.5)
-        .unwrap();
+    let system = crate::fixtures::single();
+    let planet = system.planets.iter().find(|p| p.mass_earth > 0.5).unwrap();
     (Field::new(system.clone(), planet.page), planet.clone())
 }
 

@@ -478,8 +478,7 @@ fn population_is_deterministic_valid_and_varied_without_changing_orbits() {
     let mut surface = 0;
     let mut envelope = 0;
     let mut extended = 0;
-    for index in 0..120 {
-        let key = format!("atmosphere-population:{index}");
+    for key in crate::fixtures::nearest(120) {
         let first = crate::bodies(&key);
         let again = crate::bodies(&key);
         assert_eq!(first.planets.len(), again.planets.len());
@@ -564,7 +563,10 @@ fn population_is_deterministic_valid_and_varied_without_changing_orbits() {
 
 #[test]
 fn changed_loss_history_preserves_orbits_and_source_but_reconciles_structure() {
-    let original = crate::bodies("atmosphere-independent-streams");
+    let original = crate::galactic_bodies(
+        "atmosphere-independent-streams",
+        crate::galaxy::Component::ThinDisc,
+    );
     let mut changed = original.clone();
     populate(&mut changed, 0.01);
     assert_eq!(changed.stars, original.stars);

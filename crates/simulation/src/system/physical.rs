@@ -106,7 +106,7 @@ mod tests {
             .iter()
             .find(|p| p.id().ends_with("/2"))
             .unwrap();
-        let mut planet = crate::demo_galaxy().systems[0].planets[0].clone();
+        let mut planet = crate::fixtures::single().planets[0].clone();
         planet.mass_earth = p.body.mass_earth;
         planet.radius_km = p.body.radius_km;
         planet.environment = p.environment.clone();
@@ -144,8 +144,8 @@ mod tests {
 
     #[test]
     fn live_projections_must_all_come_from_the_one_result() {
-        let galaxy = crate::demo_galaxy();
-        let planets: Vec<_> = galaxy.systems.iter().flat_map(|s| &s.planets).collect();
+        let systems = crate::fixtures::all();
+        let planets: Vec<_> = systems.iter().flat_map(|s| &s.planets).collect();
         let air = planets
             .iter()
             .find(|p| {
@@ -201,10 +201,10 @@ mod tests {
     }
 
     #[test]
-    fn generated_and_overlay_records_round_trip_and_labels_do_not_drive_consumers() {
-        let galaxy = crate::demo_galaxy();
+    fn generated_records_round_trip_and_labels_do_not_drive_consumers() {
+        let systems = crate::fixtures::all();
         let mut count = 0;
-        for system in &galaxy.systems {
+        for system in &systems {
             for p in &system.planets {
                 validate(p).unwrap().unwrap();
                 let encoded = serde_json::to_string(p).unwrap();
@@ -235,8 +235,8 @@ mod tests {
 
     #[test]
     fn missing_is_unknown_and_corrupted_records_are_rejected() {
-        let galaxy = crate::demo_galaxy();
-        let p = &galaxy.systems[0].planets[0];
+        let system = crate::fixtures::single();
+        let p = &system.planets[0];
         let mut legacy = serde_json::to_value(p).unwrap();
         legacy.as_object_mut().unwrap().remove("physical");
         assert!(validate(&serde_json::from_value::<Planet>(legacy.clone()).unwrap()).is_err());
