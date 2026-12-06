@@ -41,12 +41,12 @@ crates/client/       Bevy client and egui interface
 crates/server/       Health-only server shell for future multiplayer
 crates/shared/       Serializable models
 crates/simulation/   Orbital mechanics, clock, galaxy and deterministic generation
-  resources/         Embedded structure table (prepared offline, committed)
+  resources/         Embedded structure and stellar track tables (prepared offline, committed)
   src/lib.rs         Module map and explicit exports of common operations and types
   src/fixtures.rs    Pinned real systems near home for tests, chosen by property
   src/galaxy/        Density model, populations, cells, streaming, neighbours and glow
     stream/index.rs  Compact star cells and Morton-grid spatial queries
-  src/star/          Stellar evolution and companion hierarchies
+  src/star/          Stellar evolution, the track table reader and companion hierarchies
   src/system/        Planet generation, wire systems, shape and surface
     atmosphere.rs    Physical air states, validation and isothermal columns
     atmosphere/      Seeded generation, visible optics and validated wire conversion
@@ -190,6 +190,12 @@ is not part of the standard check: rerun it when structure physics or a table
 grid changes and commit the resource with the change. A stale resource stops
 generation with a message naming the script. See the
 [structure table](simulation/planet-composition.md#structure-table).
+`scripts/prepare-stellar-tracks.py` rebuilds
+`crates/simulation/resources/stellar-tracks.bin` from the Sonora Bobcat and
+Spada et al. track archives, each pinned by SHA-256 and kept locally (for
+example in `data/sources/`): see
+[evolutionary tracks](simulation/stars.md#evolutionary-tracks). It runs in a
+second; commit the resource with any change to the grid or sources.
 Likewise `scripts/audit-secondary-reference.py` checks pinned secondary-fluid
 coefficient files at supplied density/temperature states, independently checking
 pressure and same-temperature Gibbs equality without installing CoolProp. It is

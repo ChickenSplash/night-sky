@@ -2,7 +2,7 @@
 
 ## Status and goal
 
-**In progress. S1 done 6 December 2026; S2 next.** Current behaviour
+**In progress. S1 and S2a done 6 December 2026; S3 next.** Current behaviour
 is described in [stars](../simulation/stars.md), [galaxy](../simulation/galaxy.md)
 and [planetary systems](../simulation/planetary-systems.md).
 
@@ -384,6 +384,91 @@ The tier census must stop inverting `luminosity(mass)`.
 **Owner checkpoint:** core-load benchmark before and after; a look at the
 night sky and a few red dwarfs and giants in the game.
 
+### Result, 6 December 2026 (S2a)
+
+Branch `s2-mass-first-stars`. Delivered as S2a, the plan's default: tracks
+up to 1.25 solar masses, power laws continuing them above.
+
+- **Sources and licences (owner decision, 6 December 2026).** The repository
+  is public, so a committed table is a redistribution. Sonora Bobcat
+  (Marley et al. 2021) is CC BY 4.0. For stars, BHAC15 and MIST state no
+  licence (MIST: "All rights reserved"); the owner chose the Zenodo copy of
+  Spada et al. (2013), labelled CC BY 4.0 by its uploaders, with that
+  provenance noted in [stars](../simulation/stars.md#evolutionary-tracks).
+  ATMO 2020's public files are spectra, not evolution tables.
+- **What changed.**
+  - `star/tracks.rs` reads an embedded 646 kB table (log L and log R over
+    341 log masses by 210 log ages, phases, track ends), built in about a
+    second by `scripts/prepare-stellar-tracks.py` from SHA-pinned local
+    archives. A lookup is one bilinear interpolation; above 1.25 solar masses
+    a homologous continuation of the old power laws meets the table at every
+    age.
+  - Stars on their track (pre-main sequence, main sequence, subgiant) read
+    luminosity and radius by mass and age; lifetime is the track's end.
+    Companions carry the system's age. Discs form in the zero-age
+    main-sequence light.
+  - Brightness tiers for stars on their track are cells of birth mass and age
+    (`Plane`), each age row weighted by the component's own history, with
+    rejection inside a cell and a redraw of the cell after 16 misses.
+  - `Star` gained `age_gyr`, `stage` and `metallicity`. Metallicity is drawn
+    once per system from `{key}:metallicity` and read by every disc, no
+    longer drawn by each disc. The inspector shows age and metallicity.
+  - Labels and spin come from temperature and stage; search classes stars by
+    stage, so subgiants are no longer "giants" by their name.
+    `mass_for_temperature`, `mass_for_luminosity`, `luminosity(mass)` and the
+    letter enum are gone.
+  - The ages of a component's history now invert exactly (the CDF is
+    piecewise linear), replacing a 60-step bisection.
+  - The perf tab and `state/tier_rejections` show the rejection rate.
+- **Not done in S2a.** The metallicity axis (default: with S2b), MIST for
+  every mass and phase and the giant branches (S2b), and L, T, Y spectral
+  letters (with brown dwarfs in S3). Bobcat's substellar rows are in the
+  table but nothing draws them yet.
+- **Census.** Star counts are exact and deterministic. Volume shares of red
+  dwarfs, white dwarfs and giants stay inside the existing test bounds.
+  Magnitude-limited (the 20,000 evenly sampled primaries among the stars
+  loaded round home to magnitude 6.5):
+
+  | Primaries | `main` | S2a |
+  | --- | --- | --- |
+  | Giants | 55.6% | 46.6% |
+  | Stars on their track | 35.3% | 45.5% |
+  | Supergiants | 9.1% | 7.8% |
+  | White dwarfs and red dwarfs | 0.03% | 0.03% |
+  | Planets in those systems | 126,416 | 125,494 |
+
+  Main-sequence stars now brighten with age, so more of them reach magnitude
+  6.5. The planet census (`deterministic_population_census`): 12,398
+  planets became 12,581; Sun-like hosts with a gas giant 16.3% to 17.7%;
+  hosts under half a solar mass keep about the same planets per host. The
+  shifts come from the per-system metallicity (the disc no longer draws its
+  own) and the track-based disc luminosity.
+- **Fixtures moved,** as the plan expected: multiple `g78040000011.2.7`
+  (3 stars, 21 planets, 14.6 ly), airless `g1e01000000.2.212` (7 planets,
+  30.3 ly); single unchanged. Tests that pinned a star ID now find their
+  system by property.
+- **Tests.** 493 simulation tests (five new for the table), 408 client and
+  15 `ns` tests, all passing; formatting and clippy clean.
+
+#### Headless probe
+
+Same machine and limits as S1, but under heavy load (load average 20 on 20
+threads): repeated runs of the core load spread from 30.7 to 38.5 s.
+
+| Measure | `main` | S2a |
+| --- | --- | --- |
+| `try_point`, warm, one thread | 1,003 ns per star | 1,192 ns per star |
+| Full system | 175.5 µs | 211.0 µs |
+| Home load, 1 thread | 2.19 s | 2.57 s |
+| Home load, 8 threads | 1.46 s | 1.79 s |
+| Core load, 1 pc | 28.41 s | 31.74 s |
+| Home stars / core stars | 1,064,345 / 145,751,395 | 1,045,862 / 129,164,279 |
+| Tier rejections | none | 14.0% of points |
+
+The first version cost twice as much per star (1,986 ns, core 53.4 s, 25%
+rejections). Exact age inversion, one log-space lookup per point, a finer
+plane and per-component rows brought it to the figures above.
+
 ## S3: the dark population and brown dwarfs
 
 ### A dark population
@@ -633,8 +718,9 @@ by the time its stage starts.
 - **Tier census with age** is the deepest change to star generation and sits
   on the hottest path. Mitigation: its own step inside S2, bit-identity
   tests, the core-load benchmark as the gate.
-- **Track licences** may forbid committing derived tables. Mitigation: check
-  first; fall back to local-only originals with a build step, as the H/He
+- **Track licences** may forbid committing derived tables. They did for
+  BHAC15 and MIST; S2a uses CC BY sources (see its result). S2b needs a
+  clearly licensed full grid, or a local-only build step, as the H/He
   resource does.
 - **Interpolating evolved phases** (S2b) is easy to get subtly wrong.
   Mitigation: equivalent evolutionary points, and tests at grid points and

@@ -143,6 +143,18 @@ its component (`crates/simulation/src/galaxy/kinematics.rs`):
   tier (`tier_limit`). Tier t's stars belong to level-t cells, so cell size and
   reach (`reach_pc`) both halve per tier. Tiered stars are sampled directly
   within their band; together they match `galactic_star`'s mix (tested).
+- A star on its track brightens or dims with age, so its tier is a region of
+  the plane of birth mass and age (`population::Plane`): 320 log-spaced mass
+  bins from 0.08 to 100 solar masses by 192 age bins (0 to 1 million years,
+  then log-spaced to 13 billion). Each cell splits into four rows of age; a
+  component weights each row by its stars born then, and tests four masses at
+  the row's median age for the component, so a burst that covers part of a
+  cell counts only there. A draw picks a cell by weight, then a mass from the
+  IMF and an age from the component's history inside it, and keeps it if its
+  light is in the band; after 16 misses it draws another cell. About 14% of
+  points are rejected near home (`population::rejections`, shown in the
+  debug window's perf tab). Stars brighter than the top tier allows (the
+  heaviest, late in their lives) are not drawn, as before the tracks.
 - `Sky` holds the root's exact counts per component and tier and splits each
   cell's finer counts among its children by a seeded multinomial, weighted by
   the model's stars in each child (`child_masses`). Children always add up to
