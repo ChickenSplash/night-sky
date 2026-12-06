@@ -234,9 +234,11 @@ fn a_spawned_ship_is_anchored_where_arrival_would_put_it() {
     // Generated with no position at all: the anchor comes from seeds alone,
     // never from the camera's streamed stars or a system's stored position.
     let system = space_simulation::generated_system(&star.id, [0.0; 3]).unwrap();
+    // Round the system as a whole: its star, or its outermost pair.
+    let body = system.root().unwrap().to_owned();
     let mut fleet = Fleet::default();
     fleet
-        .spawn(system, &star.id, 1e9, Launch::Circular, 12.34)
+        .spawn(system, &body, 1e9, Launch::Circular, 12.34)
         .unwrap();
     let live = &fleet.craft[0];
     assert_eq!(live.origin_pc, star.position_pc);

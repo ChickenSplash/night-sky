@@ -21,14 +21,14 @@ struct Fixture {
 /// A single star with several planets.
 const SINGLE: Fixture = Fixture {
     name: "single",
-    pinned: "g3c020000008a.2.4",
+    pinned: "gf008000002.2.21",
     wants: |s| s.stars.len() == 1 && s.planets.len() >= 4,
 };
 
 /// A multiple system whose planets orbit more than one host.
 const MULTIPLE: Fixture = Fixture {
     name: "multiple",
-    pinned: "g78040000011.2.7",
+    pinned: "g3c020000008a.2.1",
     wants: |s| {
         let mut hosts: Vec<&str> = s.planets.iter().map(|p| p.host.as_str()).collect();
         hosts.dedup();
@@ -40,7 +40,7 @@ const MULTIPLE: Fixture = Fixture {
 /// round it for a ship's orbit.
 const AIRLESS: Fixture = Fixture {
     name: "airless",
-    pinned: "g1e01000000.2.212",
+    pinned: "gf008000002.2.1",
     wants: |s| {
         let air = |p: &space_shared::Planet| p.environment.as_ref().map(|e| e.atmosphere.is_some());
         s.stars.len() == 1

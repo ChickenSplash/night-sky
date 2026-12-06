@@ -608,8 +608,10 @@ mod tests {
         stars.iter().filter(|s| test(s)).count() as f64 / stars.len() as f64
     }
 
+    /// Hotter than a metal-poor halo star at the main-sequence turnoff,
+    /// about 6,000 to 6,500 K.
     fn hot(star: &Star) -> bool {
-        star.spectral.ends_with(" V") && star.temperature_k > 6_000.0
+        star.spectral.ends_with(" V") && star.temperature_k > 7_000.0
     }
 
     #[test]
@@ -623,8 +625,8 @@ mod tests {
         assert!((0.65..0.8).contains(&red), "red dwarfs {red}");
         assert!((0.03..0.12).contains(&white), "white dwarfs {white}");
         assert!((0.001..0.02).contains(&giants), "giants {giants}");
-        // The halo is old: nothing hotter than the Sun is left on the main
-        // sequence, and its white dwarfs have cooled.
+        // The halo is old: nothing hotter than its turnoff is left on the
+        // main sequence, and its white dwarfs have cooled.
         let halo = census(&galaxy, [0.0, 20_000.0, 0.0], 20_000);
         assert_eq!(share(&halo, hot), 0.0);
         assert!(share(&halo, |s| s.kind == "White dwarf") > white);

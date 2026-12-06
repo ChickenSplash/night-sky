@@ -2,7 +2,7 @@
 
 ## Status and goal
 
-**In progress. S1 and S2a done 6 December 2026; S3 next.** Current behaviour
+**In progress. S1 and S2 (S2a and S2b) done 6 December 2026; S3 next.** Current behaviour
 is described in [stars](../simulation/stars.md), [galaxy](../simulation/galaxy.md)
 and [planetary systems](../simulation/planetary-systems.md).
 
@@ -468,6 +468,94 @@ threads): repeated runs of the core load spread from 30.7 to 38.5 s.
 The first version cost twice as much per star (1,986 ns, core 53.4 s, 25%
 rejections). Exact age inversion, one log-space lookup per point, a finer
 plane and per-component rows brought it to the figures above.
+
+### S2b decisions, 6 December 2026
+
+- **Sources (owner decision).** MIST v1.2 tracks for every star from 0.1
+  solar masses up, from the Starlord standard grids (Thorngren & Schlaufman,
+  doi:10.5281/zenodo.24692788, CC BY 4.0, shared "with the permission of
+  their creators"): 196 masses from 0.1 to 300 solar masses, [Fe/H] −1 to
+  +0.5 in 7 steps, 1,710 equivalent evolutionary points from the pre-main
+  sequence to white-dwarf cooling or carbon burning. They replace the Spada
+  tracks and the power-law continuation. White dwarfs cool on the MIST cooling
+  tracks (Bauer & Dotter, doi:10.5281/zenodo.15242047, CC BY 4.0, deposited by
+  the authors). Sonora Bobcat stays for substellar masses.
+- **Metallicity axis (owner decision):** a star's [Fe/H] changes its light,
+  size and lifetime.
+- **One plane.** Every star's tier comes from one plane of birth mass and
+  evolutionary point (then cooling age for white dwarfs), not of age: short
+  phases get their own columns. A drawn star's age comes from its component's
+  history inside the cell's age window. This replaces the four per-phase
+  samplers.
+- **Then clean up** the old system: branch envelopes and the flat giant share,
+  the cooling and remnant-mass fits, the power laws, duplicate draw paths
+  and stage types.
+
+### Result, 6 December 2026 (S2b)
+
+Branch `s2b-full-tracks`, on top of S2a: two code commits and the docs.
+
+- **What changed.**
+  - The table now holds MIST v1.2 by equivalent evolutionary point (196
+    masses, 7 metallicities, every third point and every primary one), MIST
+    white-dwarf cooling and Bobcat: 8.1 MB. Short tracks are completed from
+    neighbouring masses at build time; 136 tracks end by time, 842 as white
+    dwarfs, 394 by collapse.
+  - Every star, giant, supergiant and white dwarf reads the tracks by birth
+    mass, metallicity and age. Spada and the power-law continuation are gone.
+  - Metallicity changes stars: at 1 solar mass, [Fe/H] −1 lives 6.4 billion
+    years and +0.5 lives 15.3.
+  - One plane of birth mass by evolutionary point, then cooling age, draws
+    every tier. A tiered star draws its metallicity with its mass and age (a
+    deviate fixed per ID made some sparse tiers impossible to fill).
+  - Removed: branch envelopes, the flat giant share, the cooling and
+    remnant-mass fits, the per-phase samplers, the ageless age draws, the
+    internal stage enum.
+- **Physics the old model got wrong, now visible.**
+  - The heaviest stars were too bright: 100 solar masses peaks near 2.4
+    million solar luminosities on MIST, not about ten million, so the top
+    tier is empty and far fewer stars near the core pass magnitude 6.5.
+  - Metal-poor halo stars at the turnoff are 6,000 to 6,500 K, hotter than
+    the Sun; a test that assumed otherwise now allows up to 7,000 K.
+  - White dwarfs come from stars up to about 6.5 solar masses at [Fe/H] 0,
+    not 8.
+- **Not done.** The rejection rate is high (34%): putting metallicity on the
+  plane, or drawing it before the cell, would cut it. White dwarfs cool at
+  solar metallicity only. Halo stars below [Fe/H] −1 read −1.
+- **Census.**
+  - Magnitude-limited, the same 20,000 evenly sampled home primaries:
+
+    | Primaries | `main` | S2a | S2b |
+    | --- | --- | --- | --- |
+    | Giants | 55.6% | 46.6% | 31.0% |
+    | Stars on their track | 35.3% | 45.5% | 62.2% |
+    | Supergiants | 9.1% | 7.8% | 6.9% |
+    | White and red dwarfs | 0.03% | 0.03% | 0.02% |
+
+    MIST giants are dimmer than the old random envelopes, so fewer reach
+    magnitude 6.5.
+  - Planets (`deterministic_population_census`): 12,398 on `main`, 12,581
+    after S2a, 12,225 after S2b. Sun-like hosts with a gas giant: 16.3%,
+    17.7%, 19.7%.
+  - Volume shares of red dwarfs, white dwarfs and giants near home stay
+    inside the existing test bounds.
+- **Fixtures moved:** single `gf008000002.2.21`, multiple
+  `g3c020000008a.2.1`, airless `gf008000002.2.1`.
+
+#### Headless probe
+
+Load average about 8 on 20 threads, same limits as before.
+
+| Measure | `main` | S2a | S2b |
+| --- | --- | --- | --- |
+| `try_point`, warm, one thread | 1,003 ns | 1,192 ns | 1,832 ns |
+| Home load, 1 / 8 threads | 2.19 / 1.46 s | 2.57 / 1.79 s | 2.73 / 1.73 s |
+| Core load, 1 pc | 28.41 s | 31.74 s | 30.21 s |
+| Home / core stars | 1,064,345 / 145,751,395 | 1,045,862 / 129,164,279 | 861,632 / 81,366,577 |
+| Tier rejections | none | 14% | 34% |
+
+Each star costs more (an evolutionary-point search and a metallicity axis),
+but fewer stars are bright enough to stream, so the core load is unchanged.
 
 ## S3: the dark population and brown dwarfs
 

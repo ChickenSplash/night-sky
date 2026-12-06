@@ -372,9 +372,15 @@ fn lonely_planets_are_eccentric_and_some_giants_migrated() {
             6.. => many.extend(e),
             _ => {}
         }
-        migrated += planets
+    }
+    // Migration is rare (a tenth of systems with a giant beyond the snow
+    // line), so it is counted over more systems.
+    for index in 0..2_000 {
+        let bodies = galactic_bodies(&sample(index), Component::ThinDisc);
+        migrated += bodies
+            .planets
             .iter()
-            .filter(|b| b.orbit.semi_major_au < 0.5 * b.formation_distance_au)
+            .filter(|p| p.body.orbit.semi_major_au < 0.5 * p.body.formation_distance_au)
             .count();
     }
     let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
