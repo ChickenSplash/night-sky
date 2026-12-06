@@ -469,6 +469,28 @@ The first version cost twice as much per star (1,986 ns, core 53.4 s, 25%
 rejections). Exact age inversion, one log-space lookup per point, a finer
 plane and per-component rows brought it to the figures above.
 
+### S2b decisions, 6 December 2026
+
+- **Sources (owner decision).** MIST v1.2 tracks for every star from 0.1
+  solar masses up, from the Starlord standard grids (Thorngren & Schlaufman,
+  doi:10.5281/zenodo.24692788, CC BY 4.0, shared "with the permission of
+  their creators"): 196 masses from 0.1 to 300 solar masses, [Fe/H] −1 to
+  +0.5 in 7 steps, 1,710 equivalent evolutionary points from the pre-main
+  sequence to white-dwarf cooling or carbon burning. They replace the Spada
+  tracks and the power-law continuation. White dwarfs cool on the MIST cooling
+  tracks (Bauer & Dotter, doi:10.5281/zenodo.15242047, CC BY 4.0, deposited by
+  the authors). Sonora Bobcat stays for substellar masses.
+- **Metallicity axis (owner decision):** a star's [Fe/H] changes its light,
+  size and lifetime.
+- **One plane.** Every star's tier comes from one plane of birth mass and
+  evolutionary point (then cooling age for white dwarfs), not of age: short
+  phases get their own columns. A drawn star's age comes from its component's
+  history inside the cell's age window. This replaces the four per-phase
+  samplers.
+- **Then clean up** the old system: branch envelopes and the flat giant share,
+  the cooling and remnant-mass fits, the power laws, duplicate draw paths
+  and stage types.
+
 ## S3: the dark population and brown dwarfs
 
 ### A dark population

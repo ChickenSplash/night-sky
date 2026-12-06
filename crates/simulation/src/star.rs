@@ -62,7 +62,7 @@ pub(crate) struct Formation {
 /// Luminosity on reaching the main sequence, in solar units: the light a
 /// star's disc formed in.
 pub fn zams_luminosity(mass_solar: f64) -> f64 {
-    tracks::zams_luminosity(mass_solar)
+    tracks::zams_luminosity(mass_solar, 0.0)
 }
 
 pub(crate) fn temperature(luminosity: f64, radius: f64) -> f64 {
@@ -209,7 +209,7 @@ pub(crate) const IMF_RANGE: (f64, f64) = (IMF_LOW, IMF_HIGH);
 /// the few million years of the heaviest, and infinite for red dwarfs, whose
 /// tracks outlast the table's 15 billion years.
 pub fn lifetime_gyr(mass_solar: f64) -> f64 {
-    tracks::life_gyr(mass_solar)
+    tracks::life_gyr(mass_solar, 0.0)
 }
 
 /// White dwarf temperature after cooling this long, after Mestel's law: about
@@ -498,7 +498,7 @@ pub(crate) fn main_sequence(id: &str, rng: &mut Rng, mass: f64, age_gyr: f64) ->
     };
     let (stage, class) = match point.phase {
         tracks::Phase::PreMain => (StarStage::PreMainSequence, "V"),
-        tracks::Phase::PostMain => (StarStage::Subgiant, "IV"),
+        tracks::Phase::Subgiant => (StarStage::Subgiant, "IV"),
         _ => (StarStage::MainSequence, "V"),
     };
     let star = Star {
