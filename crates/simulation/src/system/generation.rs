@@ -15,7 +15,7 @@ use crate::galaxy::Component;
 use crate::period_seconds;
 use crate::seed::Rng;
 use crate::star::multiple::{Bodies, assemble};
-use crate::star::{Formation, census, galactic};
+use crate::star::{Formation, galactic};
 use space_shared::{MAX_PLANETS, Orbit, PlanetPhysical, PlanetResult, Spin};
 use std::f64::consts::{PI, TAU};
 
@@ -107,9 +107,10 @@ impl Body {
     }
 }
 
-/// Number of planets in a star's whole system, around every star and pair.
-pub fn planet_count(star: &str) -> u32 {
-    bodies(star).planets.len() as u32
+/// Number of planets in a star's whole system, around every star and pair;
+/// `None` for an ID that names no star.
+pub fn planet_count(star: &str) -> Option<u32> {
+    Some(bodies(star)?.planets.len() as u32)
 }
 
 /// Mutual Hill radius of two neighbours, in AU.
@@ -138,46 +139,40 @@ pub(crate) fn stable(
 
 /// Everything a star's key generates, for a galactic cell star or a legacy
 /// page star.
-pub fn bodies(key: &str) -> Bodies {
-    crate::galaxy::cells::cell_bodies(key).unwrap_or_else(|| {
-        let (formed, origin, mut rng) = census(key);
-        assemble(key, formed, origin, &mut rng, None)
-    })
+pub fn bodies(key: &str) -> Option<Bodies> {
+    crate::galaxy::cells::cell_bodies(key)
 }
 
 /// The stars of a star's system, primary first, and its pairs, without its
-/// planets.
-pub fn system_stars(key: &str) -> (Vec<space_shared::Star>, Vec<space_shared::Barycentre>) {
-    crate::galaxy::cells::parse_cell_star(key).map_or_else(
-        || {
-            let (formed, origin, mut rng) = census(key);
-            crate::star::multiple::stars_only(key, formed, origin, &mut rng, None)
-        },
-        |(cell, component, _)| {
-            crate::galaxy::population::tiered_stars(key, component, cell.level())
-        },
-    )
+/// planets; `None` for an ID that names no star.
+pub fn system_stars(key: &str) -> Option<(Vec<space_shared::Star>, Vec<space_shared::Barycentre>)> {
+    let (cell, component, _) = crate::galaxy::cells::parse_cell_star(key)?;
+    Some(crate::galaxy::population::tiered_stars(
+        key,
+        component,
+        cell.level(),
+    ))
 }
 
 /// A star system's age in billions of years: its companions' age for a
 /// multiple, otherwise drawn from its own `{key}:age` seed when its star was
-/// drawn without one.
-pub fn system_age_gyr(key: &str) -> f64 {
-    let (formed, origin, mut draws) = match crate::galaxy::cells::parse_cell_star(key) {
-        Some((cell, component, _)) => {
-            let (formed, origin, draws, _) =
-                crate::galaxy::population::tiered(key, component, cell.level());
-            (formed, origin, draws)
-        }
-        None => census(key),
-    };
+/// drawn without one. `None` for an ID that names no star.
+pub fn system_age_gyr(key: &str) -> Option<f64> {
+    let (cell, component, _) = crate::galaxy::cells::parse_cell_star(key)?;
+    let (formed, origin, mut draws, _) =
+        crate::galaxy::population::tiered(key, component, cell.level());
     let primary = crate::star::multiple::Primary::of(&formed, origin);
-    crate::star::multiple::system_age(&mut draws, &primary, &mut Rng::new(&format!("{key}:age")))
+    Some(crate::star::multiple::system_age(
+        &mut draws,
+        &primary,
+        &mut Rng::new(&format!("{key}:age")),
+    ))
 }
 
-/// Every planet of one page star's system, by host and innermost first.
-pub fn planetary_system(star: &str) -> Vec<Body> {
-    bodies(star).planets.into_iter().map(|p| p.body).collect()
+/// Every planet of a star's system, by host and innermost first; `None`
+/// for an ID that names no star.
+pub fn planetary_system(star: &str) -> Option<Vec<Body>> {
+    Some(bodies(star)?.planets.into_iter().map(|p| p.body).collect())
 }
 
 /// Everything a galactic star of this component generates.

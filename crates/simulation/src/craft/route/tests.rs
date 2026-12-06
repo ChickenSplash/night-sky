@@ -70,7 +70,6 @@ fn triple(ab_au: f64) -> Field {
                 pair("AB", ["A", "B"], ab_au),
                 pair("ABC", ["AB", "C"], 400.0),
             ],
-            page_stars: Vec::new(),
         },
         0,
     )
@@ -88,7 +87,6 @@ fn single() -> Field {
             planets: Vec::new(),
             stars: vec![sun],
             barycentres: Vec::new(),
-            page_stars: Vec::new(),
         },
         0,
     )
@@ -515,7 +513,6 @@ fn blocked_system() -> StarSystem {
         ],
         stars: vec![sun],
         barycentres: Vec::new(),
-        page_stars: Vec::new(),
     }
 }
 

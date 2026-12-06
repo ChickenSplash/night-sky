@@ -57,7 +57,6 @@ fn triple() -> Field {
             pair("AB", ["A", "B"], 20.0),
             pair("ABC", ["AB", "C"], 400.0),
         ],
-        page_stars: Vec::new(),
     };
     Field::new(system, 0)
 }

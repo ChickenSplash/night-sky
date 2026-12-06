@@ -196,7 +196,6 @@ fn empty_voyage() -> Voyage {
         planets: Vec::new(),
         stars: Vec::new(),
         barycentres: Vec::new(),
-        page_stars: Vec::new(),
     };
     let craft = Craft::new(
         "ship".into(),

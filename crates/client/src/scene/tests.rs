@@ -83,7 +83,7 @@ fn drifting_into_a_streamed_star_preserves_the_eye_and_does_not_fly() {
     app.update();
     let nav = app.world().resource::<Navigation>();
     assert!(nav.arrived);
-    assert_eq!(nav.system().unwrap().page_star(0).unwrap().id, id);
+    assert_eq!(nav.system().unwrap().id, id);
     assert!(!nav.fly);
     let rig = app.world().resource::<CameraRig>();
     let system = nav.system().unwrap();
@@ -919,7 +919,7 @@ fn following_a_ship_in_galactic_space_arrives_as_the_camera_nears_a_star() {
     let nav = world.resource::<Navigation>();
     let system = nav.system().unwrap();
     assert!(nav.arrived && nav.following);
-    assert_eq!(system.page_star(0).unwrap().id, id);
+    assert_eq!(system.id, id);
     let live = world.resource::<crate::craft::Fleet>().get(&craft).unwrap();
     assert!(
         live.star().is_empty(),

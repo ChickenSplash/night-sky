@@ -42,7 +42,6 @@ pub(crate) fn populate(bodies: &mut Bodies, age_gyr: f64) {
         stars: bodies.stars.clone(),
         barycentres: bodies.barycentres.clone(),
         planets: Vec::new(),
-        page_stars: Vec::new(),
     };
     let samples = stellar_samples(&system);
     for hosted in &mut bodies.planets {

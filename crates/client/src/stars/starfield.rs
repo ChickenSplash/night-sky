@@ -150,7 +150,7 @@ fn sync(
     // hide its point, and it has no sprite. Other stars there are unaffected.
     let visited = nav.system().and_then(|system| {
         crate::scene::body_range(&nav, system, &pose)?;
-        Some(system.page_star(pose.page)?.id.as_str())
+        Some(system.id.as_str())
     });
     let body = visited.and_then(space_simulation::galaxy::cells::parse_cell_star);
     let origin = rig.galactic_ly(&pose) * (space_simulation::LY_METRES / PC_METRES);

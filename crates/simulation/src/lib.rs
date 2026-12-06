@@ -22,13 +22,11 @@ pub use orbit::{
     star_positions, system_extent_au,
 };
 pub use seed::{plane_tilt, stable_hash, star_position, system_tilt};
-pub use star::{galactic_star, lifetime_gyr, luminosity, spectral_colour, spin_angle, star};
+pub use star::{galactic_star, lifetime_gyr, luminosity, spectral_colour, spin_angle};
 pub use system::{
-    Body, Class, EARTH_MASS_SOLAR, EARTH_RADIUS_KM, JUPITER_MASS_EARTH, PageStarError, Spheroid,
-    assign_page_stars, bodies, demo_galaxy, galactic_bodies, galactic_planetary_system,
-    generated_system, page_capacity, page_of_slot, place, planet_count, planet_shape,
-    planetary_system, shape, shape_galaxy, star_id, star_shape, system_age_gyr,
-    system_page_of_slot, system_stars,
+    Body, Class, EARTH_MASS_SOLAR, EARTH_RADIUS_KM, JUPITER_MASS_EARTH, Spheroid, bodies,
+    galactic_bodies, galactic_planetary_system, generated_system, planet_count, planet_shape,
+    planetary_system, star_shape, system_age_gyr, system_stars,
 };
 pub use units::{
     AU_METRES, EARTH_SOLAR, LIGHT_SPEED_MS, LY_METRES, SUN_GM, SUN_RADIUS_METRES, YEAR_SECONDS,

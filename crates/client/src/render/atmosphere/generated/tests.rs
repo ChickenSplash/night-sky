@@ -460,8 +460,8 @@ fn thin_envelopes_can_show_the_condensed_top_through_their_air() {
 fn population_columns_all_convert_without_clamping_or_missing_generated_air() {
     let mut present = 0;
     let mut extended = 0;
-    for i in 0..120 {
-        let bodies = space_simulation::bodies(&format!("atmosphere-population:{i}"));
+    for key in space_simulation::fixtures::nearest(120) {
+        let bodies = space_simulation::bodies(&key).unwrap();
         for hosted in bodies.planets {
             let planet = Planet {
                 mass_earth: hosted.body.mass_earth,

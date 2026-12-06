@@ -11,7 +11,6 @@ fn empty_arrival(id: &str) -> Arrival {
                 planets: Vec::new(),
                 stars: Vec::new(),
                 barycentres: Vec::new(),
-                page_stars: Vec::new(),
             },
             0,
         ),

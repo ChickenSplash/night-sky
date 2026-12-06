@@ -140,7 +140,7 @@ impl Split {
 
 /// A system's stars and pairs, for `member_position`.
 fn split_system(id: &str) -> (space_shared::StarSystem, bevy::math::DQuat) {
-    let (stars, barycentres) = space_simulation::system_stars(id);
+    let (stars, barycentres) = space_simulation::system_stars(id).unwrap_or_default();
     let system = space_shared::StarSystem {
         id: id.to_owned(),
         name: String::new(),
@@ -148,7 +148,6 @@ fn split_system(id: &str) -> (space_shared::StarSystem, bevy::math::DQuat) {
         planets: Vec::new(),
         stars,
         barycentres,
-        page_stars: Vec::new(),
     };
     (system, crate::scene::star_frame(id))
 }

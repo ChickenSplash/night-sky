@@ -67,6 +67,9 @@ pub const CRAFT_COLOUR: [u8; 3] = [140, 225, 255];
 #[derive(Resource, Default)]
 pub struct Markers(pub Vec<Marker>);
 
+/// Planet wireframes and markers.
+const PLANET_COLOUR: [u8; 3] = [150, 160, 180];
+
 fn colour(rgb: [u8; 3]) -> Color {
     Color::srgb_u8(rgb[0], rgb[1], rgb[2])
 }
@@ -564,7 +567,7 @@ impl Canvas<'_> {
             let centre = self.world(galactic);
             let shape = self.shape(planet_shape(planet));
             let (radius, flattening) = (shape.equatorial, shape.flattening() as f32);
-            let tint = colour(planet.colour());
+            let tint = colour(PLANET_COLOUR);
             let basis = spin_basis(self.frame, &planet.spin, seconds);
             if nav.realistic
                 && let Some(per_pixel) = self.per_pixel(centre)
@@ -616,8 +619,8 @@ impl Canvas<'_> {
                     point,
                     depth: self.depth(centre),
                     radius: pixels.unwrap_or(6.0).max(5.0),
-                    label: planet.label().to_owned(),
-                    colour: planet.colour(),
+                    label: planet.designation.clone(),
+                    colour: PLANET_COLOUR,
                     object: Marked::Planet(index),
                 });
             }

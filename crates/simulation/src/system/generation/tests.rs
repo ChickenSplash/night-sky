@@ -35,12 +35,11 @@ fn formation_starts_with_validated_fallback_and_projects_its_geometry() {
 fn systems_are_keyed_by_star() {
     let star = crate::fixtures::single().id;
     let other = crate::fixtures::multiple().id;
-    assert_eq!(planetary_system(&star).len() as u32, planet_count(&star));
+    let planets = planetary_system(&star).unwrap();
+    assert_eq!(Some(planets.len() as u32), planet_count(&star));
     assert_eq!(crate::galaxy::cells::cell_star(&star).unwrap().1.id, star);
-    assert_ne!(
-        planetary_system(&other)[0].orbit,
-        planetary_system(&star)[0].orbit
-    );
+    assert_ne!(planetary_system(&other).unwrap()[0].orbit, planets[0].orbit);
+    assert!(planetary_system("not a star").is_none());
 }
 
 /// A thin-disc sample star, the population most systems near home belong to.

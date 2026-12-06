@@ -39,7 +39,6 @@ fn system(stars: Vec<Star>, pairs: Vec<Barycentre>) -> StarSystem {
         stars,
         barycentres: pairs,
         planets: Vec::new(),
-        page_stars: Vec::new(),
     }
 }
 
@@ -479,10 +478,10 @@ fn population_is_deterministic_valid_and_varied_without_changing_orbits() {
     let mut envelope = 0;
     let mut extended = 0;
     for key in crate::fixtures::nearest(120) {
-        let first = crate::bodies(&key);
-        let again = crate::bodies(&key);
+        let first = crate::bodies(&key).unwrap();
+        let again = crate::bodies(&key).unwrap();
         assert_eq!(first.planets.len(), again.planets.len());
-        let expected_age = crate::system_age_gyr(&key);
+        let expected_age = crate::system_age_gyr(&key).unwrap();
         for (planet, repeated) in first.planets.iter().zip(&again.planets) {
             assert_conserved(&planet.body);
             assert_eq!(planet.id(), repeated.id());

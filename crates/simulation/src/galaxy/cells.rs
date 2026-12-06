@@ -1080,7 +1080,7 @@ mod tests {
         let missing = cell_star_id(cell, Component::ThinDisc, 1 << 40);
         assert_eq!(second.star(&missing), None);
         let system = cell_planetary_system(&stars[0].id).unwrap();
-        assert_eq!(system.len() as u32, crate::planet_count(&stars[0].id));
+        assert_eq!(Some(system.len() as u32), crate::planet_count(&stars[0].id));
     }
 
     #[test]

@@ -37,11 +37,7 @@ pub(super) fn spin_basis(frame: DQuat, spin: &Spin, seconds: f64) -> DQuat {
         * DQuat::from_rotation_y(-spin_angle(spin, seconds))
 }
 
-/// A page star's position: light years from home, in galactic axes.
-pub fn page_origin_ly(system: &StarSystem, page: u32) -> DVec3 {
-    DVec3::from_array(
-        system
-            .page_star(page)
-            .map_or(system.position_ly, |star| star.position_ly),
-    )
+/// A system's position: light years from home, in galactic axes.
+pub fn page_origin_ly(system: &StarSystem, _page: u32) -> DVec3 {
+    DVec3::from_array(system.position_ly)
 }

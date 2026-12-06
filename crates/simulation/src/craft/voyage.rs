@@ -142,11 +142,6 @@ pub fn seeded_arrival(candidate: &Candidate, system: Option<space_shared::StarSy
             planets: Vec::new(),
             stars: Vec::new(),
             barycentres: Vec::new(),
-            page_stars: vec![space_shared::PageStar {
-                page: 0,
-                id: candidate.id.clone(),
-                position_ly,
-            }],
         }
     });
     Arrival::new(Field::new(system, 0), candidate.position_pc)

@@ -12,40 +12,20 @@ pub use composition::{
 };
 pub use planet_result::{PhysicalRevision, PlanetResult, ResultProvenance, SurfaceKnowledge};
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Galaxy {
-    pub source: String,
-    pub systems: Vec<StarSystem>,
-}
-
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StarSystem {
     pub id: String,
     pub name: String,
     pub position_ly: [f64; 3],
-    /// Every planet of each page with tasks, by host and then innermost first;
-    /// some carry a task.
+    /// Every planet, by host and then innermost first.
     pub planets: Vec<Planet>,
-    /// Every star of each page, derived from the list and page. A page's
-    /// primary, its brightest star, comes first.
+    /// Every star; the primary, its brightest, comes first.
     #[serde(default)]
     pub stars: Vec<Star>,
-    /// The pairs of each multiple-star page, innermost first. A single star
-    /// has none.
+    /// The pairs of a multiple system, innermost first. A single star has
+    /// none.
     #[serde(default)]
     pub barycentres: Vec<Barycentre>,
-    /// Assignments from this list's pages to generated galactic stars.
-    /// Empty for legacy systems.
-    #[serde(default)]
-    pub page_stars: Vec<PageStar>,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct PageStar {
-    pub page: u32,
-    pub id: String,
-    /// Position relative to the galactic home, in light years.
-    pub position_ly: [f64; 3],
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -102,12 +82,12 @@ pub struct Spin {
     pub resonance: Option<[u32; 2]>,
 }
 
-/// A generated planet, with the task mapped onto it, if any.
+/// A generated planet.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Planet {
     /// Stable body ID: its host's ID and orbit index.
     pub id: String,
-    /// Catalogue name, such as "Flight Operations 2c".
+    /// Catalogue name, such as "TS 78040000-2-854 b".
     pub designation: String,
     /// Page (star system) and orbit index around its host.
     pub page: u32,
@@ -139,7 +119,6 @@ pub struct Planet {
     /// How it came to be where it is; absent in older or hand-built records.
     #[serde(default)]
     pub history: Option<History>,
-    pub task: Option<Task>,
 }
 
 /// A planet's dynamical history after its disc dispersed.
@@ -152,49 +131,16 @@ pub struct History {
     pub mergers: u32,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Task {
-    /// Append-only list slot; it picks the task's page and planet.
-    pub slot: u32,
-    pub id: String,
-    pub name: String,
-    pub description: String,
-    pub status: String,
-    /// Status group: "open", "custom", "done" or "closed".
-    pub status_type: String,
-    /// The status's position on the list's board.
-    pub status_order: u32,
-    pub colour: [u8; 3],
-    pub assignees: Vec<String>,
-    pub due_date_ms: Option<i64>,
-    pub url: Option<String>,
-}
-
 /// Most planets one star or close pair can host.
 pub const MAX_PLANETS: u32 = 14;
-
-/// Colour of a planet without a task.
-pub const UNTASKED_COLOUR: [u8; 3] = [150, 160, 180];
 
 impl Planet {
     pub fn page(&self) -> u32 {
         self.page
     }
-
-    /// The task's name, else the designation.
-    pub fn label(&self) -> &str {
-        self.task.as_ref().map_or(&self.designation, |t| &t.name)
-    }
-
-    pub fn colour(&self) -> [u8; 3] {
-        self.task.as_ref().map_or(UNTASKED_COLOUR, |t| t.colour)
-    }
 }
 
 impl StarSystem {
-    pub fn page_star(&self, page: u32) -> Option<&PageStar> {
-        self.page_stars.iter().find(|s| s.page == page)
-    }
     pub fn pages(&self) -> Vec<u32> {
         let mut pages: Vec<_> = self.planets.iter().map(Planet::page).collect();
         pages.sort_unstable();
@@ -282,19 +228,6 @@ impl StarSystem {
 
     pub fn on_page(&self, page: u32) -> impl Iterator<Item = &Planet> {
         self.planets.iter().filter(move |p| p.page() == page)
-    }
-
-    /// Tasks with their planets' indices.
-    pub fn tasks(&self) -> impl Iterator<Item = (usize, &Task)> {
-        self.planets
-            .iter()
-            .enumerate()
-            .filter_map(|(i, p)| Some((i, p.task.as_ref()?)))
-    }
-
-    /// Index of the planet carrying a task.
-    pub fn task_planet(&self, task_id: &str) -> Option<usize> {
-        self.tasks().find(|(_, t)| t.id == task_id).map(|(i, _)| i)
     }
 }
 
