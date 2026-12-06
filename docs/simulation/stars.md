@@ -24,7 +24,7 @@ temperature bands to assign labels:
 Within a class, a digit runs from 0 at the hot end to 9 at the cool end.
 The trailing luminosity class separates **V** (main sequence, and young stars
 still contracting onto it), **IV** (subgiant), **III** (giant) and **I**
-(supergiant). For example, `G2 V` means a relatively hot G-class
+(supergiant), set by the star's stage. For example, `G2 V` means a relatively hot G-class
 main-sequence star, not a giant. These are temperature-based approximations,
 not classifications computed from simulated absorption spectra.
 
@@ -39,8 +39,8 @@ a cool giant can be bright because its surface is enormous.
 Galactic generation follows this chain:
 
 ```text
-galactic component -> birth mass and age -> evolutionary stage
-                   -> present mass, radius, temperature and luminosity
+galactic component -> birth mass, age and metallicity -> evolutionary track
+                   -> stage, present mass, radius, temperature and luminosity
                    -> companion hierarchy and planet-forming conditions
 ```
 
@@ -48,24 +48,33 @@ The Kroupa initial mass function makes low-mass births much more frequent than
 high-mass ones: the number per mass interval scales as $M^{-1.3}$ below
 0.5 solar masses and $M^{-2.3}$ above it, continuously joined. The sampled
 range is 0.08 to 100 solar masses. A region's formation history supplies the
-age, which is why old halo populations and young arms look different.
+age, which is why old halo populations and young arms look different, and
+age and region together give the metallicity ([Fe/H]; see
+[planetary systems](planetary-systems.md#the-disc)).
 
-A star on its track (contracting onto the main sequence, on it, or a subgiant)
-takes its luminosity and radius from published evolutionary tracks by birth
-mass and age (see [evolutionary tracks](#evolutionary-tracks)); temperature
-follows from the Stefan–Boltzmann relation, $T = 5772\,\mathrm{K}\,(L/R^2)^{1/4}$,
-and the spectral type, its label and its spin are read off the temperature.
-A one-solar-mass star at 4.57 billion years has 1.08 solar luminosities, 1.02
-solar radii and 5,840 K; at half a solar mass and the same age, 0.038 solar
-luminosities, 0.48 solar radii and 3,690 K.
+Every star then reads what it is today from published evolutionary tracks
+(see [evolutionary tracks](#evolutionary-tracks)): its luminosity, radius,
+present mass and phase. Temperature follows from the Stefan–Boltzmann relation,
+$T = 5772\,\mathrm{K}\,(L/R^2)^{1/4}$; the spectral type, the plain name, the
+luminosity class and the spin are read off the stage and temperature. Nothing
+is drawn from a label.
 
-A star leaves its track at the track's end: about 11.5 billion years for one
-solar mass, 5.0 for 1.25, and never for red dwarfs, whose tracks outlast the
-galaxy. The next 10% of that lifetime is assigned a giant/supergiant phase.
-Older births below 8 solar masses leave white dwarfs. More massive expired births
-would leave neutron stars or black holes and are redrawn rather than represented.
-Giant radii/temperatures are drawn from simplified branch ranges; white dwarfs
-use an approximate remnant mass, mass-dependent radius and cooling law.
+| Example, [Fe/H] = 0 | Today |
+| --- | --- |
+| 1 solar mass at 4.58 billion years | 1.11 solar luminosities, 1.03 solar radii, 5,850 K (MIST's rotating tracks run slightly bright) |
+| 0.5 solar masses at 4.58 billion years | 0.040 solar luminosities, 0.47 solar radii, 3,790 K |
+| Lifetimes | 1 solar mass: 11.5 billion years; 2: 1.34; 5: 0.12; red dwarfs outlive the tracks |
+| White dwarfs left | 1 solar mass: 0.54 solar masses; 2: 0.59; 5: 0.89 |
+| Metallicity | 1 solar mass lives 6.4 billion years at [Fe/H] −1 and 15.3 at +0.5: metal-poor stars are hotter and brighter, and die sooner |
+
+A star's life runs young (contracting onto the main sequence), main
+sequence, subgiant, then up the red giant branch, burning helium (the red
+clump, horizontal branch or a massive star's blue loop), up the asymptotic
+giant branch, and a short-lived pre-white dwarf (`PG1159`). Stars that end
+their tracks below about 6.5 solar masses at [Fe/H] = 0 become white dwarfs
+and cool on their own tracks; heavier ones collapse into neutron stars or
+black holes, which are not stars and are redrawn. Evolved stars from 8 solar
+masses up are supergiants.
 
 **This is evolution evaluated during generation, not evolution driven by the
 simulation clock.** Advancing time moves orbits and spins; it does not age stars,
@@ -73,71 +82,67 @@ turn them into giants, trigger supernovae or cool white dwarfs during a session.
 
 ## Evolutionary tracks
 
-The table (`crates/simulation/resources/stellar-tracks.bin`, read by
-`star/tracks.rs`) is a regular grid of log luminosity and log radius over
-log birth mass (0.0005 to 1.25 solar masses, 341 steps) and log age (1 million
-to 15 billion years, 210 steps), with each node's phase and each mass's track
-end. `scripts/prepare-stellar-tracks.py` builds it from two published sets,
-both at solar metallicity and both under CC BY 4.0:
+The table (`crates/simulation/resources/stellar-tracks.bin`, 8.1 MB, read by
+`star/tracks.rs`) is built by `scripts/prepare-stellar-tracks.py` from three
+published sets, all under CC BY 4.0:
 
-| Masses | Source |
+| Part | Source |
 | --- | --- |
-| 0.0005 to 0.08 solar (about 0.5 to 84 Jupiter masses) | Sonora Bobcat evolution tables, Marley et al. 2021, ApJ 920, 85, [doi:10.5281/zenodo.5063476](https://doi.org/10.5281/zenodo.5063476) |
-| 0.10 to 1.25 solar | Spada et al. 2013, ApJ 776, 87, YREC tracks with PHOENIX surface conditions, solar-calibrated mixing length, as redistributed in [doi:10.5281/zenodo.15729101](https://doi.org/10.5281/zenodo.15729101) |
+| Stars, 0.1 to 300 solar masses, [Fe/H] −1 to +0.5 in 7 steps, from the pre-main sequence to white-dwarf cooling or carbon burning | MIST v1.2 (Choi et al. 2016; Dotter 2016), rotating (v/v<sub>crit</sub> = 0.4), by equivalent evolutionary point, as shared in the Starlord standard grids (Thorngren & Schlaufman, [doi:10.5281/zenodo.24692788](https://doi.org/10.5281/zenodo.24692788)) "with the permission of their creators" |
+| White dwarf cooling, by white dwarf mass, [Fe/H] = 0 | MIST white dwarf cooling tracks (Bauer & Dotter 2025, [doi:10.5281/zenodo.15242047](https://doi.org/10.5281/zenodo.15242047)) |
+| Brown dwarfs and planetary masses, 0.0005 to 0.08 solar masses, [Fe/H] = 0 | Sonora Bobcat (Marley et al. 2021, ApJ 920, 85, [doi:10.5281/zenodo.5063476](https://doi.org/10.5281/zenodo.5063476)) |
 
-The Spada copy is a redistribution by third parties (Soucasse & Nicholls),
-who labelled it CC BY 4.0; the original tracks are on the authors' Yale
-pages without a stated licence.
+How it is read, and its approximations:
 
-How the table is read, and its approximations:
+- **By evolutionary point, not age.** MIST marks the same stage on every track
+  with the same equivalent evolutionary point (zero-age main sequence,
+  turnoff, red giant tip, helium burning, and so on). A lookup blends the four
+  tracks around the star in log mass and [Fe/H] at each point, then searches
+  the points for the star's age, so short phases stay sharp instead of
+  smearing between tracks of different lifetimes. Every third point is kept,
+  and every primary one.
+- **Repairs at build time.** Tracks that stop before their star's end (some
+  low masses stop at the main sequence, many intermediate masses at the
+  post-AGB point) are completed from the nearest complete masses on either
+  side at the same metallicity. Ages are made strictly increasing along each
+  track.
+- **Ends.** A track ends by time (it outlives the table, as red dwarfs do), as
+  a white dwarf (it reaches the cooling sequence; its present mass there is
+  the white dwarf's), or by collapse (it ends at carbon burning, from 6.5
+  solar masses).
+- **Metallicity** outside −1 to +0.5 reads the nearest edge: halo stars, at
+  about −1.5, are read at −1. White dwarf cooling is at [Fe/H] = 0 for all.
+- **Below 0.1 solar masses** Bobcat takes over at 0.08, bridged in log mass to
+  MIST's 0.1 solar mass track, both at solar metallicity.
+- **Discs** formed as the star reached the main sequence, so snow lines and
+  inner edges follow `zams_luminosity`, the light at the zero-age main
+  sequence for the star's birth mass and metallicity.
+- **Tiers** draw stars from a plane of birth mass by evolutionary point; see
+  [cells and brightness tiers](galaxy.md#cells-and-brightness-tiers).
 
-- Between two source tracks, values are interpolated at fixed age, linearly in
-  log mass, and the same bridges Bobcat's 0.08 to Spada's 0.10 solar masses.
-  The table is resampled once, when it is built, so a lookup is one bilinear
-  interpolation in log mass and log age.
-- Phases: Spada's tracks are on the pre-main sequence while gravitational
-  contraction gives over 1% of the light, and past the main sequence once
-  core hydrogen falls below a mass fraction of 0.001.
-- Above 1.25 solar masses, the old power laws continue the table
-  homologously: a star at a share of its life is the 1.25 solar mass track at
-  the same share, scaled by $L \propto M^4$ ($\sqrt{2} M^{3.5}$ above 2),
-  $R \propto M^{0.8}$ and lifetime $\propto M^{-2.5}$. Every property is
-  continuous across the edge at every age. A full grid for every mass and
-  phase (MIST) is planned; see the
-  [galaxy population plan](../plans/galaxy-population.md).
-- Ages under 1 million years read the first age.
-- Brightness tiers draw stars on their track from the plane of birth mass and
-  age; see [cells and brightness tiers](galaxy.md#cells-and-brightness-tiers).
-- A star's disc formed as it reached the main sequence, so snow lines and
-  inner edges follow `zams_luminosity`, the light at the first node on the main
-  sequence, not today's.
-
-Each star also carries its system's age (`Star::age_gyr`), its stage
+Each star carries its system's age (`Star::age_gyr`), its stage
 (`Star::stage`: pre-main sequence, main sequence, subgiant, giant,
-supergiant or white dwarf) and its system's metallicity (`Star::metallicity`,
-[Fe/H]). Metallicity does not yet change a star's light or size: the table is
-at solar metallicity.
+supergiant or white dwarf) and its system's metallicity (`Star::metallicity`).
 
 ## How an evolved star changes its planets
 
 Planet-forming conditions remember the progenitor, not just the star's current
-brightness. A giant's inner boundary excludes planets within three current
-stellar radii, approximating engulfment. Its formation snow line still comes
-from the zero-age main-sequence luminosity of its birth mass.
-
-For a white dwarf, the model widens surviving orbital scales by the ratio of
-progenitor mass to remnant mass. It also removes the inner region associated
-with the giant phase. Thus a now-faint white dwarf need not have planets packed
-near the snow line implied by its current light. These are generation rules,
-not time-integrated mass loss or a replay of actual planet formation.
+brightness. The snow line comes from the zero-age main-sequence luminosity of
+its birth mass and metallicity. Mass the star has lost since widened every
+surviving orbit by the ratio of birth to present mass, and an evolved star
+(giant, supergiant or white dwarf) has swallowed what came within three of the
+widest radii it has reached, approximating engulfment. Thus a now-faint white
+dwarf need not have planets packed near the snow line implied by its current
+light. These are generation rules, not time-integrated mass loss or a replay
+of actual planet formation.
 
 ## Stellar populations
 
 - Galactic stars (`galactic_star(id, component)`, `GalaxyModel::star(id, p)`)
-  draw a Kroupa birth mass and an age from the component's formation history,
-  then evolve (main sequence, giant or supergiant, white dwarf). Neutron stars
-  and stellar black holes are redrawn: `stars` counts star systems only. Their
-  systems come from `galactic_bodies(id, component)`.
+  draw a Kroupa birth mass, an age from the component's formation history and
+  a metallicity, then evolve on the tracks. Neutron stars and stellar black
+  holes are redrawn: `stars` counts star systems only. Their systems come from
+  `galactic_bodies(id, component)`.
 - Host mass sets orbital periods (`StarSystem::host_mass`); radius and
   temperature determine the drawn size and `spectral_colour`, and stellar
   properties shape planet formation.
@@ -201,18 +206,19 @@ and [planetary systems](planetary-systems.md) for generation within their zones.
 
 ## Scientific basis and approximations
 
-The source model draws on Kroupa (2001) for birth masses, the evolutionary
-tracks of Spada et al. (2013) and Sonora Bobcat (Marley et al. 2021) for stars
-on their track, and a Mestel-inspired white-dwarf cooling fit. Multiplicity follows observational trends discussed by Raghavan
+The source model draws on Kroupa (2001) for birth masses, the MIST
+evolutionary and white-dwarf cooling tracks (Choi et al. 2016; Dotter 2016;
+Bauer & Dotter 2025) for every star, and Sonora Bobcat (Marley et al. 2021)
+below the hydrogen-burning limit. Multiplicity follows observational trends discussed by Raghavan
 et al. (2010), Winters et al. (2019) and Moe & Di Stefano (2017).
 Hierarchy spacing uses a Mardling & Aarseth (2001)-inspired criterion;
 planet stability zones use Holman & Wiegert (1999) fits, with close-binary
 planet suppression inspired by Kraus et al. (2016).
 
 These are simplified prescriptions, not full stellar structure/evolution
-calculations or dynamical stability proofs. Metallicity's effect on stars,
-interacting binaries, mass transfer, brown dwarfs as stars and stellar
-neutron-star/black-hole populations are not modelled here. The rendered central black hole is a separate galactic object.
+calculations or dynamical stability proofs. Interacting binaries, mass
+transfer, brown dwarfs as stars and stellar neutron-star/black-hole
+populations are not modelled here. The rendered central black hole is a separate galactic object.
 The authoritative fits and sampling assumptions live in
 `crates/simulation/src/star/`; cited models are inspirations,
 not claims that every detail of those studies is reproduced.

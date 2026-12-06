@@ -191,11 +191,12 @@ grid changes and commit the resource with the change. A stale resource stops
 generation with a message naming the script. See the
 [structure table](simulation/planet-composition.md#structure-table).
 `scripts/prepare-stellar-tracks.py` rebuilds
-`crates/simulation/resources/stellar-tracks.bin` from the Sonora Bobcat and
-Spada et al. track archives, each pinned by SHA-256 and kept locally (for
-example in `data/sources/`): see
+`crates/simulation/resources/stellar-tracks.bin` from the MIST tracks (the
+Starlord `mist1Tracks.npz`), the MIST white-dwarf cooling archive and the
+Sonora Bobcat archive, each pinned by SHA-256 and kept locally (for example
+in `data/sources/`); it needs NumPy. See
 [evolutionary tracks](simulation/stars.md#evolutionary-tracks). It runs in a
-second; commit the resource with any change to the grid or sources.
+few seconds; commit the resource with any change to the grid or sources.
 Likewise `scripts/audit-secondary-reference.py` checks pinned secondary-fluid
 coefficient files at supplied density/temperature states, independently checking
 pressure and same-temperature Gibbs equality without installing CoolProp. It is

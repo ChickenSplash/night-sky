@@ -289,7 +289,7 @@ neighbours resemble each other and the planet count is an outcome.
 
 | Quantity | Draw |
 | --- | --- |
-| Metallicity [Fe/H] | The system's, drawn once from its `{key}:metallicity` seed (`system_metallicity`) and stored on every star: normal about the birth component's mean, minus 0.03 dex per Gyr of age beyond 4.5: nucleus and nuclear disc +0.15 ± 0.3, arms +0.05 ± 0.15, thin disc 0 ± 0.2, bulge 0 ± 0.4, thick disc −0.6 ± 0.3, halo −1.5 ± 0.5. Clamped to −2.5…+0.5 |
+| Metallicity [Fe/H] | The system's, stored on every star and read by every disc: drawn with a galactic star from its `{key}:metallicity` seed, and with a tiered star's mass and age. Normal about the birth component's mean, minus 0.03 dex per Gyr of age beyond 4.5: nucleus and nuclear disc +0.15 ± 0.3, arms +0.05 ± 0.15, thin disc 0 ± 0.2, bulge 0 ± 0.4, thick disc −0.6 ± 0.3, halo −1.5 ± 0.5. Clamped to −2.5…+0.5 |
 | Base | `30 M⊕ × 10^(0.3 N)`, `N` standard normal |
 | Inner share | Uniform 0.02–0.7: the solids that drift inside the snow line before an outer core dams them |
 | Outer solids | Base × (1 − share) × `min(M_host, 2)` × `10^[Fe/H]` |
