@@ -103,6 +103,9 @@ The Bevy/egui client in `crates/client`:
 - [Planet generation](plans/planet-generation.md): complete. One physical model
   for fast and layered results, the G4 formation priors with before and after
   censuses, and the deferred list.
+- [Galaxy population](plans/galaxy-population.md): proposed. Remove the task
+  overlay, then mass-first stars from evolutionary tracks, brown dwarfs,
+  neutron stars, black holes, rogue planets and moons, in stages S1 to S7.
 - [Planet composition replacement](plans/planet-composition.md): rock-and-water
   prototype first, completed headless foundation, conserved-region contract, then
   envelopes and default cutover. Methane physics is parked on its own branch.
