@@ -1,15 +1,17 @@
 //! Stars (`galactic_star`) draw a birth mass from the Kroupa (2001) initial
-//! mass function and an age from their galactic component, then evolve: main
-//! sequence, giant, then white dwarf. Old components have no hot stars left
-//! and many white dwarfs; young spiral arms have O and B stars.
+//! mass function, an age from their galactic component and a metallicity from
+//! both, then read what they are today from published evolutionary tracks
+//! (`tracks`): a young star still contracting, on the main sequence, a
+//! subgiant, a giant or supergiant, or a white dwarf. Old components have no
+//! hot stars left and many white dwarfs; young spiral arms have O and B stars.
 //!
-//! - Stars on their track (pre-main sequence, main sequence, subgiant) read
-//!   luminosity and radius from published evolutionary tracks by mass and age
-//!   (`tracks`); temperature follows, and the spectral type is read off it.
-//! - Giants and white dwarfs are evolved stars. Their planets formed around the
-//!   younger main-sequence star, and inner ones were swallowed as it swelled.
-//! - Colours follow temperature along the spectral sequence.
-//! - Rotation follows each class's observed range, including the fast rotation of
+//! - Luminosity, radius and present mass come from the tracks; temperature
+//!   follows, and the spectral type, the plain name and the spin are read off
+//!   the temperature and stage. Nothing is drawn from a label.
+//! - An evolved star's planets formed around it when it was young: discs follow
+//!   its light on reaching the main sequence, mass loss widened the orbits that
+//!   survived, and it swallowed what came within a few of its widest radii.
+//! - Rotation follows each kind's observed range, including the fast rotation of
 //!   stars hotter than the Kraft break (about 6,250 K).
 
 pub mod multiple;
@@ -38,16 +40,11 @@ const CLASSES: [(char, f64, f64); 7] = [
 const IMF_LOW: f64 = 0.08;
 const IMF_BREAK: f64 = 0.5;
 const IMF_HIGH: f64 = 100.0;
-/// Time after the main sequence spent as a subgiant, giant and on the horizontal
-/// and asymptotic branches, as a share of the main-sequence lifetime.
-pub(crate) const GIANT_SHARE: f64 = 0.1;
-/// Heaviest birth mass that ends as a white dwarf; heavier stars leave neutron
-/// stars or black holes, which are not counted as stars.
+/// Heaviest birth mass a companion born heavier than its primary is drawn up
+/// to, as a white dwarf: above it stars collapse.
 pub(crate) const WHITE_DWARF_LIMIT: f64 = 8.0;
-/// Lightest white dwarf a star can have left in the age of the galaxy.
-pub(crate) const WHITE_DWARF_LIGHTEST: f64 = 0.46;
-/// Share of supergiants that are red.
-const RED_SUPERGIANT_SHARE: f64 = 0.7;
+/// Birth mass from which an evolved star is a supergiant.
+const SUPERGIANT_MASS: f64 = 8.0;
 
 /// How the star shaped its planets, in addition to the star itself.
 #[derive(Clone)]
@@ -61,10 +58,11 @@ pub(crate) struct Formation {
 
 /// Luminosity on reaching the main sequence, in solar units: the light a
 /// star's disc formed in.
-pub fn zams_luminosity(mass_solar: f64) -> f64 {
-    tracks::zams_luminosity(mass_solar, 0.0)
+pub fn zams_luminosity(mass_solar: f64, metallicity: f64) -> f64 {
+    tracks::zams_luminosity(mass_solar, metallicity)
 }
 
+#[cfg(test)]
 pub(crate) fn temperature(luminosity: f64, radius: f64) -> f64 {
     SUN_TEMPERATURE_K * (luminosity / radius.powi(2)).powf(0.25)
 }
@@ -129,38 +127,35 @@ fn hot_tilt(rng: &mut Rng) -> f64 {
     }
 }
 
-/// Where a star is in its life, for drawing companions of the same age.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Stage {
-    Main,
-    Giant,
-    WhiteDwarf,
-}
-
-/// What a star's companions need to know about it.
+/// What a star's companions need to know about it: when, where and of what it
+/// was born, and what it is now.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Origin {
-    pub stage: Stage,
+    pub stage: StarStage,
     /// Mass at birth: the progenitor's, for a white dwarf.
     pub birth_mass: f64,
-    /// Age in billions of years, when the draw already knows it.
-    pub age_gyr: Option<f64>,
+    /// The system's age, in billions of years.
+    pub age_gyr: f64,
+    /// The system's [Fe/H], in dex.
+    pub metallicity: f64,
     pub component: Component,
+}
+
+impl Origin {
+    pub(crate) fn of(formed: &Formation, birth_mass: f64, component: Component) -> Self {
+        Self {
+            stage: formed.star.stage,
+            birth_mass,
+            age_gyr: formed.star.age_gyr,
+            metallicity: formed.star.metallicity,
+            component,
+        }
+    }
 }
 
 /// Birth mass for a uniform draw, by inverting the initial mass function.
 fn initial_mass(u: f64) -> f64 {
     imf_inverse(u * imf_cumulative(IMF_HIGH))
-}
-
-/// Initial mass function per solar mass, unnormalised. Continuous at the break:
-/// M^-2.3 carries a factor of 0.5 there.
-pub(crate) fn imf_density(mass: f64) -> f64 {
-    if mass < IMF_BREAK {
-        mass.powf(-1.3)
-    } else {
-        IMF_BREAK * mass.powf(-2.3)
-    }
 }
 
 /// Powers of the IMF's limits, worked out once: every star's mass draw uses
@@ -181,7 +176,8 @@ fn imf_powers() -> &'static ImfPowers {
     &POWERS
 }
 
-/// Stars born below this mass, in the units of `imf_density`.
+/// Stars born below this mass, unnormalised: dN/dM is M^-1.3 below the
+/// break and 0.5 M^-2.3 above, continuously.
 pub(crate) fn imf_cumulative(mass: f64) -> f64 {
     let mass = mass.clamp(IMF_LOW, IMF_HIGH);
     let powers = imf_powers();
@@ -204,27 +200,15 @@ pub(crate) fn imf_inverse(x: f64) -> f64 {
 /// Birth masses of stars, lightest to heaviest.
 pub(crate) const IMF_RANGE: (f64, f64) = (IMF_LOW, IMF_HIGH);
 
-/// How long a star stays on its track (pre-main sequence, main sequence and
-/// subgiant phase), in billions of years: about 11 for the Sun, never under
-/// the few million years of the heaviest, and infinite for red dwarfs, whose
-/// tracks outlast the table's 15 billion years.
-pub fn lifetime_gyr(mass_solar: f64) -> f64 {
-    tracks::life_gyr(mass_solar, 0.0)
+/// How long a star of this birth mass and [Fe/H] stays a star, in billions of
+/// years: to white-dwarf cooling or core collapse. About 12 for the Sun, a few
+/// million for the heaviest, and infinite for red dwarfs, which outlive the
+/// tracks.
+pub fn lifetime_gyr(mass_solar: f64, metallicity: f64) -> f64 {
+    tracks::life_gyr(mass_solar, metallicity)
 }
 
-/// White dwarf temperature after cooling this long, after Mestel's law: about
-/// 20,000 K at 100 million years, 9,000 K at a billion and 4,000 K at ten.
-pub(crate) fn cooled_kelvin(cooling_gyr: f64) -> f64 {
-    (9_000.0 * cooling_gyr.max(1e-6).powf(-0.35)).clamp(3_500.0, 100_000.0)
-}
-
-/// Cooling time that leaves a white dwarf at this temperature: the inverse of
-/// `cooled_kelvin`.
-pub(crate) fn cooling_gyr(kelvin: f64) -> f64 {
-    (kelvin.clamp(3_500.0, 100_000.0) / 9_000.0).powf(-1.0 / 0.35)
-}
-
-/// A star of a galactic component: a birth mass and age, evolved to today.
+/// A star of a galactic component.
 #[cfg(test)]
 pub(crate) fn galactic_formation(id: &str, component: Component) -> Formation {
     galactic(id, component).0
@@ -233,281 +217,80 @@ pub(crate) fn galactic_formation(id: &str, component: Component) -> Formation {
 /// A galactic star, its origin, and its draws so far.
 pub(crate) fn galactic(id: &str, component: Component) -> (Formation, Origin, Rng) {
     let mut rng = Rng::new(&format!("{id}:star"));
-    let origin = |stage, birth_mass, age| Origin {
-        stage,
-        birth_mass,
-        age_gyr: Some(age),
-        component,
-    };
     // Neutron stars and black holes are drawn again, so the count is of stars.
     for _ in 0..32 {
         let mass = initial_mass(rng.unit());
         let age = component.age_gyr(&mut rng);
-        let life = lifetime_gyr(mass);
-        if age < life {
-            let formed = main_sequence(id, &mut rng, mass, age);
-            return (formed, origin(Stage::Main, mass, age), rng);
-        }
-        if age < life * (1.0 + GIANT_SHARE) {
-            let formed = giant(id, &mut rng, mass);
-            return (formed, origin(Stage::Giant, mass, age), rng);
-        }
-        if mass < WHITE_DWARF_LIMIT {
-            let kelvin = cooled_kelvin(age - life * (1.0 + GIANT_SHARE));
-            let formed = white_dwarf(id, &mut rng, mass, Some(kelvin));
-            return (formed, origin(Stage::WhiteDwarf, mass, age), rng);
+        let metallicity = crate::system::system_metallicity(id, component, age);
+        if let Some(formed) = evolve(id, &mut rng, mass, metallicity, age) {
+            let origin = Origin::of(&formed, mass, component);
+            return (formed, origin, rng);
         }
     }
     // A red dwarf, which outlasts every component.
     let (mass, age) = (0.2, component.age_gyr(&mut rng));
-    let formed = main_sequence(id, &mut rng, mass, age);
-    (formed, origin(Stage::Main, mass, age), rng)
+    let metallicity = crate::system::system_metallicity(id, component, age);
+    let formed = evolve(id, &mut rng, mass, metallicity, age).expect("red dwarfs never collapse");
+    let origin = Origin::of(&formed, mass, component);
+    (formed, origin, rng)
 }
 
-fn hours(rng: &mut Rng, low_days: f64, high_days: f64) -> f64 {
-    rng.log_range(low_days, high_days) * 24.0
+fn days(rng: &mut Rng, low: f64, high: f64) -> f64 {
+    rng.log_range(low, high)
 }
 
-pub(crate) fn white_dwarf_radius(mass: f64) -> f64 {
-    0.0126 * (0.6 / mass).cbrt()
-}
-
-/// Evolved stars after the main sequence.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Branch {
-    /// The red giant branch, or the red clump after it.
-    Giant,
-    RedSupergiant,
-    BlueSupergiant,
-}
-
-/// Ranges of radius (log-uniform) and temperature an evolved branch spans.
-pub(crate) struct Envelope {
-    pub radius: (f64, f64),
-    pub kelvin: (f64, f64),
-    pub log_kelvin: bool,
-}
-
-impl Branch {
-    pub(crate) fn envelope(self) -> Envelope {
-        match self {
-            Branch::Giant => Envelope {
-                radius: (8.0, 40.0),
-                kelvin: (3_500.0, 5_400.0),
-                log_kelvin: false,
-            },
-            Branch::RedSupergiant => Envelope {
-                radius: (200.0, 1_000.0),
-                kelvin: (3_500.0, 4_500.0),
-                log_kelvin: false,
-            },
-            Branch::BlueSupergiant => Envelope {
-                radius: (20.0, 80.0),
-                kelvin: (10_000.0, 25_000.0),
-                log_kelvin: true,
-            },
-        }
-    }
-
-    /// Share of stars leaving the main sequence at this mass that join the branch.
-    pub(crate) fn share(self, mass: f64) -> f64 {
-        match (self, mass < WHITE_DWARF_LIMIT) {
-            (Branch::Giant, true) => 1.0,
-            (Branch::RedSupergiant, false) => RED_SUPERGIANT_SHARE,
-            (Branch::BlueSupergiant, false) => 1.0 - RED_SUPERGIANT_SHARE,
-            _ => 0.0,
-        }
-    }
-}
-
-impl Envelope {
-    pub(crate) fn kelvin(&self, rng: &mut Rng) -> f64 {
-        let (low, high) = self.kelvin;
-        if self.log_kelvin {
-            rng.log_range(low, high)
-        } else {
-            rng.range(low, high)
-        }
-    }
-}
-
-/// An evolved star of this mass. Its planets formed around it on the main
-/// sequence, and it has since swallowed any within a few radii.
-fn giant(id: &str, rng: &mut Rng, mass: f64) -> Formation {
-    let branch = if mass < WHITE_DWARF_LIMIT {
-        Branch::Giant
-    } else if rng.chance(RED_SUPERGIANT_SHARE) {
-        Branch::RedSupergiant
-    } else {
-        Branch::BlueSupergiant
-    };
-    let envelope = branch.envelope();
-    let radius = rng.log_range(envelope.radius.0, envelope.radius.1);
-    let kelvin = envelope.kelvin(rng);
-    evolved(id, rng, mass, branch, radius, kelvin)
-}
-
-/// An evolved star of this shape.
-pub(crate) fn evolved(
+/// What a star of this birth mass, [Fe/H] and age is today, or `None` once it
+/// has collapsed into a neutron star or black hole.
+pub(crate) fn evolve(
     id: &str,
     rng: &mut Rng,
-    mass: f64,
-    branch: Branch,
-    radius: f64,
-    kelvin: f64,
+    birth_mass: f64,
+    metallicity: f64,
+    age_gyr: f64,
+) -> Option<Formation> {
+    match tracks::state(birth_mass, metallicity, age_gyr) {
+        tracks::State::Remnant => None,
+        state => Some(build(id, rng, birth_mass, metallicity, age_gyr, state)),
+    }
+}
+
+/// Where a star of this birth mass is in its life, from its track's phase.
+pub(crate) fn stage_of(phase: tracks::Phase, birth_mass: f64) -> StarStage {
+    use tracks::Phase;
+    match phase {
+        Phase::Substellar | Phase::Main => StarStage::MainSequence,
+        Phase::PreMain => StarStage::PreMainSequence,
+        Phase::PostAsymptotic | Phase::WhiteDwarf => StarStage::WhiteDwarf,
+        _ if birth_mass >= SUPERGIANT_MASS => StarStage::Supergiant,
+        Phase::Subgiant => StarStage::Subgiant,
+        Phase::GiantBranch | Phase::HeliumBurning | Phase::Asymptotic => StarStage::Giant,
+    }
+}
+
+/// The star a track's state makes, and how it shaped its planets.
+pub(crate) fn build(
+    id: &str,
+    rng: &mut Rng,
+    birth_mass: f64,
+    metallicity: f64,
+    age_gyr: f64,
+    state: tracks::State,
 ) -> Formation {
-    let (kind, class, period_hours) = match branch {
-        Branch::Giant => {
-            let kind = match letter(kelvin).0 {
-                'M' => "Red giant",
-                'K' => "Orange giant",
-                _ => "Yellow giant",
-            };
-            (kind, "III", hours(rng, 100.0, 1_000.0))
-        }
-        Branch::RedSupergiant => ("Red supergiant", "I", hours(rng, 1_000.0, 10_000.0)),
-        Branch::BlueSupergiant => ("Blue supergiant", "I", hours(rng, 5.0, 50.0)),
+    let point = match state {
+        tracks::State::Star(point) | tracks::State::WhiteDwarf { point, .. } => point,
+        tracks::State::Remnant => unreachable!("a remnant is not a star"),
     };
-    let light = surface_light(radius, kelvin);
+    let stage = stage_of(point.phase, birth_mass);
+    let (kelvin, radius, mass) = (point.kelvin, point.radius, point.mass);
+    let (spectral, kind) = labels(stage, point.phase, kelvin);
+    let (period_days, tilt) = spin(rng, stage, kelvin);
     let star = Star {
         id: id.into(),
-        spectral: format!("{} {class}", subclass(kelvin)),
+        spectral,
         kind: kind.into(),
         mass_solar: mass,
         radius_solar: radius,
-        luminosity_solar: light,
-        temperature_k: kelvin,
-        colour: spectral_colour(kelvin),
-        spin: crate::system::shape::star_spin(
-            Spin {
-                period_hours,
-                tilt_rad: rng.rayleigh(0.15),
-                azimuth_rad: rng.range(0.0, TAU),
-                phase_rad: rng.range(0.0, TAU),
-                locked: false,
-                resonance: None,
-            },
-            mass,
-            radius,
-        ),
-        component: String::new(),
-        age_gyr: 0.0,
-        stage: if branch == Branch::Giant {
-            StarStage::Giant
-        } else {
-            StarStage::Supergiant
-        },
-        metallicity: 0.0,
-    };
-    let swallowed = 3.0 * radius * crate::SUN_RADIUS_METRES / crate::AU_METRES;
-    Formation {
-        star,
-        snow_au: 2.7 * zams_luminosity(mass).sqrt(),
-        inner_au: swallowed,
-    }
-}
-
-/// Luminosity, in solar units, of a surface of this radius and temperature.
-pub(crate) fn surface_light(radius_solar: f64, kelvin: f64) -> f64 {
-    radius_solar.powi(2) * (kelvin / SUN_TEMPERATURE_K).powi(4)
-}
-
-/// The mass of the white dwarf a star of this birth mass leaves: the first
-/// draw `white_dwarf` makes.
-pub(crate) fn white_dwarf_mass(rng: &mut Rng, progenitor: f64) -> f64 {
-    0.5 + 0.3 * (progenitor - 1.0) / 3.0 + rng.range(-0.03, 0.03)
-}
-
-/// The white dwarf left by a star of this birth mass, at this temperature or a
-/// random one.
-pub(crate) fn white_dwarf(
-    id: &str,
-    rng: &mut Rng,
-    progenitor: f64,
-    kelvin: Option<f64>,
-) -> Formation {
-    let mass = white_dwarf_mass(rng, progenitor);
-    let kelvin = kelvin.unwrap_or_else(|| rng.log_range(4_500.0, 25_000.0));
-    white_dwarf_of_mass(id, rng, progenitor, mass, kelvin)
-}
-
-/// A white dwarf of this mass and temperature.
-pub(crate) fn white_dwarf_of_mass(
-    id: &str,
-    rng: &mut Rng,
-    progenitor: f64,
-    mass: f64,
-    kelvin: f64,
-) -> Formation {
-    // The progenitor lost over half its mass, so surviving orbits widened by the
-    // ratio of masses. Planets inside its giant phase were engulfed.
-    let widening = progenitor / mass;
-    let radius = white_dwarf_radius(mass);
-    let light = surface_light(radius, kelvin);
-    let star = Star {
-        id: id.into(),
-        spectral: format!("DA{}", (50_400.0 / kelvin).round().clamp(1.0, 9.0)),
-        kind: "White dwarf".into(),
-        mass_solar: mass,
-        radius_solar: radius,
-        luminosity_solar: light,
-        temperature_k: kelvin,
-        colour: spectral_colour(kelvin),
-        spin: crate::system::shape::star_spin(
-            Spin {
-                period_hours: hours(rng, 0.05, 3.0),
-                // The spin axis keeps its progenitor's direction.
-                tilt_rad: rng.rayleigh(0.1),
-                azimuth_rad: rng.range(0.0, TAU),
-                phase_rad: rng.range(0.0, TAU),
-                locked: false,
-                resonance: None,
-            },
-            mass,
-            radius,
-        ),
-        component: String::new(),
-        age_gyr: 0.0,
-        stage: StarStage::WhiteDwarf,
-        metallicity: 0.0,
-    };
-    Formation {
-        star,
-        snow_au: 2.7 * zams_luminosity(progenitor).sqrt() * widening,
-        inner_au: 1.5 * progenitor * widening,
-    }
-}
-
-/// A star of this birth mass at this age, while it is on its track: on the
-/// pre-main sequence, the main sequence or the subgiant branch.
-pub(crate) fn main_sequence(id: &str, rng: &mut Rng, mass: f64, age_gyr: f64) -> Formation {
-    let point = tracks::point(mass, age_gyr);
-    let (kelvin, radius, light) = (point.kelvin, point.radius, point.luminosity);
-    // Spin follows temperature: cool stars brake magnetically, and stars
-    // hotter than the Kraft break (about 6,250 K) keep spinning fast and are
-    // more often misaligned with their planets' orbits.
-    let (period_days, tilt) = match kelvin {
-        // Young or fully convective M dwarfs spin fast; most have slowed.
-        k if k < 3_700.0 && rng.chance(0.3) => (rng.log_range(0.2, 10.0), rng.rayleigh(0.1)),
-        k if k < 3_700.0 => (rng.log_range(40.0, 150.0), rng.rayleigh(0.1)),
-        k if k < 5_200.0 => (rng.log_range(15.0, 50.0), rng.rayleigh(0.1)),
-        k if k < 6_000.0 => (rng.log_range(15.0, 35.0), rng.rayleigh(0.1)),
-        k if k < 6_250.0 => (rng.log_range(5.0, 15.0), rng.rayleigh(0.15)),
-        k if k < 7_500.0 => (rng.log_range(1.5, 6.0), hot_tilt(rng)),
-        _ => (rng.log_range(0.5, 2.5), hot_tilt(rng)),
-    };
-    let (stage, class) = match point.phase {
-        tracks::Phase::PreMain => (StarStage::PreMainSequence, "V"),
-        tracks::Phase::Subgiant => (StarStage::Subgiant, "IV"),
-        _ => (StarStage::MainSequence, "V"),
-    };
-    let star = Star {
-        id: id.into(),
-        spectral: format!("{} {class}", subclass(kelvin)),
-        kind: dwarf_name(kelvin, stage).into(),
-        mass_solar: mass,
-        radius_solar: radius,
-        luminosity_solar: light,
+        luminosity_solar: point.luminosity,
         temperature_k: kelvin,
         colour: spectral_colour(kelvin),
         spin: crate::system::shape::star_spin(
@@ -525,23 +308,49 @@ pub(crate) fn main_sequence(id: &str, rng: &mut Rng, mass: f64, age_gyr: f64) ->
         component: String::new(),
         age_gyr,
         stage,
-        metallicity: 0.0,
+        metallicity,
     };
-    // Planets formed around the star as it reached the main sequence: its
-    // disc's snow line and inner edge, where dust sublimates, follow that
-    // light, not today's.
-    let disc = zams_luminosity(mass);
+    // The disc formed in the young star's light. Mass lost since widened the
+    // orbits that survived, and an evolved star swallowed what came within a
+    // few of its widest radii.
+    let disc = zams_luminosity(birth_mass, metallicity);
+    let widening = birth_mass / mass;
+    let swallowed = if matches!(
+        stage,
+        StarStage::Giant | StarStage::Supergiant | StarStage::WhiteDwarf
+    ) {
+        3.0 * tracks::widest_radius(birth_mass, metallicity, age_gyr) * crate::SUN_RADIUS_METRES
+            / crate::AU_METRES
+    } else {
+        0.0
+    };
     Formation {
         star,
-        snow_au: 2.7 * disc.sqrt(),
-        inner_au: 0.04 * disc.sqrt(),
+        snow_au: 2.7 * disc.sqrt() * widening,
+        inner_au: (0.04 * disc.sqrt()).max(swallowed) * widening,
     }
 }
 
-/// A plain name for a star on its track, from its temperature and stage.
-fn dwarf_name(kelvin: f64, stage: StarStage) -> &'static str {
+/// Spectral type and plain name, from stage and temperature.
+fn labels(stage: StarStage, phase: tracks::Phase, kelvin: f64) -> (String, &'static str) {
     let class = letter(kelvin).0;
-    match (stage, class) {
+    let name = match (stage, class) {
+        (StarStage::WhiteDwarf, _) if phase == tracks::Phase::PostAsymptotic => {
+            return ("PG1159".into(), "Pre-white dwarf");
+        }
+        (StarStage::WhiteDwarf, _) => {
+            let index = (50_400.0 / kelvin).round().clamp(1.0, 9.0);
+            return (format!("DA{index}"), "White dwarf");
+        }
+        (StarStage::Supergiant, 'M' | 'K') => "Red supergiant",
+        (StarStage::Supergiant, 'G' | 'F') => "Yellow supergiant",
+        (StarStage::Supergiant, _) => "Blue supergiant",
+        (StarStage::Giant, 'M') => "Red giant",
+        (StarStage::Giant, 'K') => "Orange giant",
+        (StarStage::Giant, 'G') => "Yellow giant",
+        (StarStage::Giant, 'F') => "Yellow-white giant",
+        (StarStage::Giant, 'A') => "White giant",
+        (StarStage::Giant, _) => "Blue giant",
         (StarStage::Subgiant, 'M' | 'K') => "Orange subgiant",
         (StarStage::Subgiant, 'G') => "Yellow subgiant",
         (StarStage::Subgiant, 'F') => "Yellow-white subgiant",
@@ -559,18 +368,44 @@ fn dwarf_name(kelvin: f64, stage: StarStage) -> &'static str {
         (_, 'A') => "White main-sequence star",
         (_, 'O') => "Blue main-sequence star",
         _ => "Blue-white main-sequence star",
+    };
+    let luminosity_class = match stage {
+        StarStage::Supergiant => "I",
+        StarStage::Giant => "III",
+        StarStage::Subgiant => "IV",
+        _ => "V",
+    };
+    (format!("{} {luminosity_class}", subclass(kelvin)), name)
+}
+
+/// Rotation period in days and spin tilt, from stage and temperature. Cool
+/// stars brake magnetically; stars hotter than the Kraft break (about 6,250 K)
+/// keep spinning fast and are more often misaligned with their planets'
+/// orbits; giants are slow, white dwarfs fast.
+fn spin(rng: &mut Rng, stage: StarStage, kelvin: f64) -> (f64, f64) {
+    match stage {
+        StarStage::WhiteDwarf => (days(rng, 0.05, 3.0), rng.rayleigh(0.1)),
+        StarStage::Giant => (days(rng, 100.0, 1_000.0), rng.rayleigh(0.15)),
+        StarStage::Supergiant if kelvin < 5_000.0 => {
+            (days(rng, 1_000.0, 10_000.0), rng.rayleigh(0.15))
+        }
+        StarStage::Supergiant => (days(rng, 5.0, 50.0), rng.rayleigh(0.15)),
+        // Young or fully convective M dwarfs spin fast; most have slowed.
+        _ => match kelvin {
+            k if k < 3_700.0 && rng.chance(0.3) => (days(rng, 0.2, 10.0), rng.rayleigh(0.1)),
+            k if k < 3_700.0 => (days(rng, 40.0, 150.0), rng.rayleigh(0.1)),
+            k if k < 5_200.0 => (days(rng, 15.0, 50.0), rng.rayleigh(0.1)),
+            k if k < 6_000.0 => (days(rng, 15.0, 35.0), rng.rayleigh(0.1)),
+            k if k < 6_250.0 => (days(rng, 5.0, 15.0), rng.rayleigh(0.15)),
+            k if k < 7_500.0 => (days(rng, 1.5, 6.0), hot_tilt(rng)),
+            _ => (days(rng, 0.5, 2.5), hot_tilt(rng)),
+        },
     }
 }
 
 /// A star of this galactic component.
 pub fn galactic_star(id: &str, component: Component) -> Star {
-    let (formed, origin, draws) = galactic(id, component);
-    let (age, metallicity) = multiple::dates(id, &formed, origin, &draws);
-    Star {
-        age_gyr: age,
-        metallicity,
-        ..formed.star
-    }
+    galactic(id, component).0.star
 }
 
 /// Rotation angle about the spin axis at a simulation time.
@@ -604,7 +439,9 @@ mod tests {
             );
         }
         // The Sun: a G2 V star of one solar mass at 4.6 billion years.
-        let sun = main_sequence("sun", &mut Rng::new("sun"), 1.0, 4.57).star;
+        let sun = evolve("sun", &mut Rng::new("sun"), 1.0, 0.0, 4.57)
+            .unwrap()
+            .star;
         assert!(
             sun.spectral.starts_with('G') && sun.spectral.ends_with(" V"),
             "{sun:?}"
@@ -617,11 +454,12 @@ mod tests {
     fn rotation_is_realistic_per_class() {
         for star in stars() {
             let days = star.spin.period_hours / 24.0;
-            match star.kind.as_str() {
-                "Yellow dwarf" => assert!((15.0..=35.0).contains(&days)),
-                "White dwarf" => assert!(days <= 3.0),
-                "Red giant" | "Orange giant" | "Yellow giant" => assert!(days >= 100.0),
-                _ => assert!((0.2..=150.0).contains(&days)),
+            match (star.stage, star.kind.as_str()) {
+                (_, "Yellow dwarf") => assert!((15.0..=35.0).contains(&days)),
+                (StarStage::WhiteDwarf, _) => assert!(days <= 3.0),
+                (StarStage::Giant, _) => assert!(days >= 100.0),
+                (StarStage::Supergiant, _) => assert!((5.0..=10_000.0).contains(&days)),
+                _ => assert!((0.2..=150.0).contains(&days), "{star:?}"),
             }
         }
     }

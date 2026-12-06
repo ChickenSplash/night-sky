@@ -13,7 +13,7 @@ pub mod structure;
 pub mod surface;
 
 pub use generated::generated_system;
-pub(crate) use generation::{Birth, system_metallicity};
+pub(crate) use generation::{Birth, metallicity_from, system_metallicity};
 pub use generation::{
     Body, Class, EARTH_MASS_SOLAR, EARTH_RADIUS_KM, JUPITER_MASS_EARTH, RetentionSolve, bodies,
     galactic_bodies, galactic_planetary_system, planet_count, planetary_system, system_age_gyr,

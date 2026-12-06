@@ -119,10 +119,13 @@ fn source_surface_flux_bounds_all_heating_samples_including_hot_remnants() {
     let mut stars = Vec::new();
     for id in ["A", "B", "C", "D"] {
         let mut emitter = star(id, 0.6, 1.0);
-        emitter.radius_solar = crate::star::white_dwarf_radius(0.6);
+        // A newly formed 0.6 solar mass white dwarf, hotter than 100,000 K.
+        let hot = crate::star::tracks::white_dwarf(0.6, 1e-6);
+        assert!(hot.kelvin >= 100_000.0, "{hot:?}");
+        emitter.radius_solar = hot.radius;
         emitter.temperature_k = 100_000.0;
         emitter.luminosity_solar =
-            crate::star::surface_light(emitter.radius_solar, emitter.temperature_k);
+            hot.radius.powi(2) * (100_000.0 / crate::star::SUN_TEMPERATURE_K).powi(4);
         stars.push(emitter);
     }
     // An intentionally nonphysical compact hierarchy exercises the distance

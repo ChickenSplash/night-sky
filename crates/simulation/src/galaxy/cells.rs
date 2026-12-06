@@ -1133,8 +1133,15 @@ mod tests {
     #[test]
     fn stars_crowd_where_the_model_is_dense() {
         let mut sky = Sky::default();
-        // Bright arm stars: near the midplane, and closer to arms than home is.
-        let stars = sky.cell_stars(Cell::ROOT);
+        // Bright arm stars, the three brightest tiers: near the midplane, and
+        // closer to arms than home is.
+        let mut stars = sky.cell_stars(Cell::ROOT);
+        for child in Cell::ROOT.children() {
+            stars.extend(sky.cell_stars(child));
+            for grandchild in child.children() {
+                stars.extend(sky.cell_stars(grandchild));
+            }
+        }
         assert!(stars.len() > 1_000, "{}", stars.len());
         let arms = stars
             .iter()

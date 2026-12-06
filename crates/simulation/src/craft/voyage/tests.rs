@@ -14,6 +14,22 @@ fn star() -> CellStar {
         .expect("a star near home")
 }
 
+/// The nearest star near home with planets.
+fn star_with_planets() -> CellStar {
+    let home = GalaxyModel::milky_way().home_pc;
+    let mut sky = Sky::default();
+    (0..TIERS)
+        .rev()
+        .filter_map(|level| Cell::containing(level, home))
+        .flat_map(|cell| (0..64).map(move |i| (cell, i)))
+        .find_map(|(cell, i)| {
+            let star = sky.cell_star_at(cell, i)?;
+            let planets = crate::galaxy::cells::cell_bodies(&star.id)?.planets.len();
+            (planets > 0).then_some(star)
+        })
+        .expect("a star with planets near home")
+}
+
 fn arrival(star: &CellStar) -> Arrival {
     generated_arrival(&Candidate {
         id: star.id.clone(),
@@ -774,7 +790,7 @@ fn a_route_to_another_system_waits_for_it_then_enters_on_the_slowdown_on_time() 
 
 #[test]
 fn leaving_from_behind_a_planet_for_another_system_climbs_round_it() {
-    let star = star();
+    let star = star_with_planets();
     let (candidate, system) = neighbour(&star);
     let home = arrival(&star);
     let planet = home

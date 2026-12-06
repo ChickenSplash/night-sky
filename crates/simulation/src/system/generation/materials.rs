@@ -130,12 +130,21 @@ fn metallicity(component: Component, age_gyr: f64) -> (f64, f64) {
     (mean - 0.03 * (age_gyr - 4.5).clamp(-4.5, 8.0), spread)
 }
 
-/// A system's [Fe/H], in dex: drawn once from its `{key}:metallicity` seed,
-/// where and when it formed, and shared by all its stars and discs.
+/// A galactic system's [Fe/H], in dex: drawn once from its
+/// `{key}:metallicity` seed, where and when it formed, and shared by all its
+/// stars and discs. Tiered systems draw theirs with their primary.
 pub(crate) fn system_metallicity(key: &str, component: Component, age_gyr: f64) -> f64 {
+    metallicity_from(
+        component,
+        age_gyr,
+        Rng::new(&format!("{key}:metallicity")).normal(),
+    )
+}
+
+/// [Fe/H] for a standard normal deviate, where and when a star formed.
+pub(crate) fn metallicity_from(component: Component, age_gyr: f64, deviate: f64) -> f64 {
     let (mean, spread) = metallicity(component, age_gyr);
-    let mut rng = Rng::new(&format!("{key}:metallicity"));
-    (mean + spread * rng.normal()).clamp(-2.5, 0.5)
+    (mean + spread * deviate).clamp(-2.5, 0.5)
 }
 
 impl Disc {

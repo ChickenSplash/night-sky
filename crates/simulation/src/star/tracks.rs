@@ -569,12 +569,14 @@ pub(crate) fn at_point(mass: f64, feh: f64, point: f64) -> Option<(f64, Point)> 
 }
 
 /// A white dwarf of this mass this long after it formed.
+#[cfg(test)]
 pub(crate) fn white_dwarf(mass: f64, cooling_gyr: f64) -> Point {
     table().cooling.point(mass, cooling_gyr)
 }
 
 /// The white dwarf a star of this birth mass and [Fe/H] leaves: its present
 /// mass at the end of its track.
+#[cfg(test)]
 pub(crate) fn white_dwarf_mass(mass: f64, feh: f64) -> f64 {
     let mist = &table().mist;
     let corners = mist.corners(mass.max(MIST_MIN_MASS), feh);
@@ -583,17 +585,3 @@ pub(crate) fn white_dwarf_mass(mass: f64, feh: f64) -> f64 {
 
 #[cfg(test)]
 mod tests;
-
-// TEMPORARY shim while the generators move over.
-pub(crate) fn point(mass: f64, age: f64) -> Point {
-    match state(mass, 0.0, age) {
-        State::Star(p) | State::WhiteDwarf { point: p, .. } => p,
-        State::Remnant => white_dwarf(1.2, 0.0),
-    }
-}
-pub(crate) fn on_track(mass: f64, age: f64) -> Option<Point> {
-    match state(mass, 0.0, age) {
-        State::Star(p) => Some(p),
-        _ => None,
-    }
-}

@@ -22,7 +22,7 @@ use std::f64::consts::{PI, TAU};
 #[cfg(test)]
 mod calibration;
 mod materials;
-pub(crate) use materials::{Birth, system_metallicity};
+pub(crate) use materials::{Birth, metallicity_from, system_metallicity};
 pub(crate) mod retention;
 use super::composition::Budget;
 #[cfg(test)]
@@ -153,19 +153,12 @@ pub fn system_stars(key: &str) -> Option<(Vec<space_shared::Star>, Vec<space_sha
     ))
 }
 
-/// A star system's age in billions of years: its companions' age for a
-/// multiple, otherwise drawn from its own `{key}:age` seed when its star was
-/// drawn without one. `None` for an ID that names no star.
+/// A star system's age in billions of years, drawn with its primary. `None`
+/// for an ID that names no star.
 pub fn system_age_gyr(key: &str) -> Option<f64> {
     let (cell, component, _) = crate::galaxy::cells::parse_cell_star(key)?;
-    let (formed, origin, mut draws, _) =
-        crate::galaxy::population::tiered(key, component, cell.level());
-    let primary = crate::star::multiple::Primary::of(&formed, origin);
-    Some(crate::star::multiple::system_age(
-        &mut draws,
-        &primary,
-        &mut Rng::new(&format!("{key}:age")),
-    ))
+    let (_, origin, _, _) = crate::galaxy::population::tiered(key, component, cell.level());
+    Some(origin.age_gyr)
 }
 
 /// Every planet of a star's system, by host and innermost first; `None`
