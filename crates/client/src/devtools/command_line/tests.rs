@@ -144,9 +144,9 @@ fn arguments_fill_fields_in_order_or_by_name() {
         }
     );
     assert_eq!(
-        parse("set_presentation_mode constellation").unwrap(),
+        parse("set_presentation_mode table").unwrap(),
         UiCommand::SetPresentationMode {
-            presentation_mode: PresentationMode::Constellation
+            presentation_mode: PresentationMode::Table
         }
     );
     assert_eq!(
@@ -175,10 +175,12 @@ fn arguments_fill_fields_in_order_or_by_name() {
 #[test]
 fn quotes_keep_text_and_json_still_works() {
     assert_eq!(
-        parse(r#"find_task list="123" task="a b=c""#).unwrap(),
-        UiCommand::FindTask {
-            list: "123".into(),
-            task: "a b=c".into()
+        parse(r#"spawn_ship body="a b=c" altitude_km=400"#).unwrap(),
+        UiCommand::SpawnShip {
+            body: Some("a b=c".into()),
+            altitude_km: 400.0,
+            speed_kms: None,
+            velocity_kms: None,
         }
     );
     assert_eq!(

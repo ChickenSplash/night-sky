@@ -329,24 +329,14 @@ fn manoeuvres_cap_the_clock_before_physics_and_preserve_pause_and_requested_rate
 }
 
 fn planet_system() -> (StarSystem, u32, String) {
-    let galaxy = space_simulation::demo_galaxy();
-    let system = galaxy.systems[0].clone();
-    let page = system.first_page();
+    let system = space_simulation::fixtures::airless();
     // An airless body: a hot, extended column around a close-in planet can
     // exclude routes out to most of its orbit reach, by design.
-    let planet = system
-        .on_page(page)
-        .find(|p| {
-            p.environment
-                .as_ref()
-                .is_some_and(|e| e.atmosphere.is_none())
-        })
-        // Else the outermost, whose cold column stays closest to the ground.
-        .or_else(|| system.on_page(page).last())
+    let planet = space_simulation::fixtures::airless_planet(&system)
         .unwrap()
         .id
         .clone();
-    (system, page, planet)
+    (system, 0, planet)
 }
 
 /// Route tests need a safe launch, not an assumption about procedural air
@@ -821,8 +811,7 @@ fn a_ship_spawns_in_a_prograde_circular_orbit_above_its_planet() {
     let pole = cross(around.position, around.velocity);
     assert!(dot(cross(local.position, local.velocity), pole) > 0.0);
     // The inspector reads a circular 400 km orbit around that planet.
-    let galaxy = space_simulation::demo_galaxy();
-    let (title, rows) = facts(live, &galaxy, 1e6);
+    let (title, rows) = facts(live, 1e6);
     assert_eq!(title, "Ship 1");
     let fact = |label: &str| {
         rows.iter()
@@ -862,7 +851,6 @@ fn launches_set_speed_or_velocity_relative_to_the_body() {
 fn app() -> App {
     let mut app = App::new();
     app.add_message::<UiCommand>()
-        .insert_resource(crate::Universe(space_simulation::demo_galaxy()))
         .init_resource::<Navigation>()
         .init_resource::<Clock>()
         .init_resource::<crate::stars::stream::Starfield>()
@@ -870,6 +858,16 @@ fn app() -> App {
         .init_resource::<crate::render::atmosphere::AtmosphereTuning>()
         .init_resource::<Fleet>()
         .add_systems(Update, (crate::actions::apply, step).chain());
+    // The fixture systems are charted, so ships can be placed in them.
+    for system in space_simulation::fixtures::all() {
+        let star = space_simulation::galaxy::cells::Sky::default()
+            .star(&system.id)
+            .unwrap();
+        app.world_mut()
+            .resource_mut::<Navigation>()
+            .charted
+            .insert(system.id, star.position_pc);
+    }
     app
 }
 
@@ -877,7 +875,6 @@ fn send(app: &mut App, command: UiCommand) {
     let world = app.world();
     command
         .check(
-            &world.resource::<crate::Universe>().0,
             world.resource::<Navigation>(),
             world.resource::<crate::stars::stream::Starfield>(),
             world.resource::<Fleet>(),
@@ -974,7 +971,6 @@ fn developer_orders_can_wait_and_last_for_seconds() {
         let world = app.world();
         command
             .check(
-                &world.resource::<crate::Universe>().0,
                 world.resource::<Navigation>(),
                 world.resource::<crate::stars::stream::Starfield>(),
                 world.resource::<Fleet>(),
@@ -1072,7 +1068,6 @@ fn commands_spawn_select_follow_steer_and_remove_ships() {
         let world = app.world();
         command
             .check(
-                &world.resource::<crate::Universe>().0,
                 world.resource::<Navigation>(),
                 world.resource::<crate::stars::stream::Starfield>(),
                 world.resource::<Fleet>(),
@@ -1087,8 +1082,9 @@ fn commands_spawn_select_follow_steer_and_remove_ships() {
     };
     assert!(refused(&app, &spawn).contains("Give a body"));
     assert!(refused(&app, &UiCommand::DespawnCraft { id: None }).contains("no craft"));
-    let list = space_simulation::demo_galaxy().systems[0].id.clone();
-    send(&mut app, UiCommand::Jump { list });
+    app.world_mut()
+        .resource_mut::<Navigation>()
+        .arrive(space_simulation::fixtures::single());
     // With nothing selected, it orbits the visited system as a whole.
     app.world_mut().resource_mut::<Navigation>().select(None);
     send(&mut app, spawn);
@@ -1179,7 +1175,6 @@ fn orders_make_a_forecast_obsolete_and_burns_still_finish_theirs() {
     assert_eq!(live.forecast.shown.as_ref(), Some(&coasting));
     // A burn keeps refreshing, yet every refresh finishes, and the
     // inspector says so steadily rather than as each one comes and goes.
-    let galaxy = space_simulation::demo_galaxy();
     let mut finished = 0;
     for _ in 0..60 {
         let live = &mut fleet.craft[0];
@@ -1196,7 +1191,7 @@ fn orders_make_a_forecast_obsolete_and_burns_still_finish_theirs() {
         finished += usize::from(before != after);
         let live = &fleet.craft[0];
         if finished > 0 {
-            let (_, rows) = facts(live, &galaxy, live.craft.seconds());
+            let (_, rows) = facts(live, live.craft.seconds());
             let prediction = rows.iter().find(|(l, _)| l == "Prediction").unwrap();
             assert!(prediction.1.ends_with(" · updating"), "{}", prediction.1);
         }
@@ -1262,7 +1257,6 @@ fn a_predicted_path_is_anchored_where_its_planet_is_now() {
     system.planets.retain(|p| p.id == body);
     system.stars.retain(|s| s.id == host);
     system.barycentres.clear();
-    let galaxy = space_simulation::demo_galaxy();
     let mut fleet = Fleet::default();
     // Slightly eccentric, so it has distinct predicted apsides.
     let reference = Field::new(system.clone(), page)
@@ -1342,7 +1336,7 @@ fn a_predicted_path_is_anchored_where_its_planet_is_now() {
     assert!(distance(later, now) > 10.0 * distance(ahead[0].position, [0.0; 3]));
     // Predicted apsides, apart from the two-body ones.
     assert!(path.marks.iter().any(|(_, mark)| *mark == PathMark::Apsis));
-    let (_, rows) = facts(live, &galaxy, until);
+    let (_, rows) = facts(live, until);
     let labels: Vec<_> = rows.iter().map(|(label, _)| label.as_str()).collect();
     for label in [
         "Two-body periapsis",
@@ -1365,7 +1359,6 @@ fn a_predicted_path_is_anchored_where_its_planet_is_now() {
 #[test]
 fn escaping_paths_mark_the_exit_and_pairs_anchor_at_their_barycentre() {
     let (system, page, body) = planet_system();
-    let galaxy = space_simulation::demo_galaxy();
     let mut fleet = Fleet::default();
     let id = fleet
         .spawn(
@@ -1385,9 +1378,9 @@ fn escaping_paths_mark_the_exit_and_pairs_anchor_at_their_barycentre() {
             .iter()
             .any(|(_, mark)| *mark == PathMark::Reference)
     );
-    let (_, rows) = facts(live, &galaxy, 0.0);
+    let (_, rows) = facts(live, 0.0);
     let exit = rows.iter().find(|(label, _)| label == "Predicted exit");
-    let star = galaxy_star_label(live, &galaxy);
+    let star = galaxy_star_label(live);
     assert!(
         exit.is_some_and(|(_, text)| text.starts_with(&star)),
         "{rows:?}"
@@ -1402,17 +1395,9 @@ fn escaping_paths_mark_the_exit_and_pairs_anchor_at_their_barycentre() {
     );
 
     // Far out around a binary, the path is anchored at its barycentre.
-    let (pair_system, pair_page, pair) = galaxy
-        .systems
-        .iter()
-        .find_map(|s| {
-            let page = s
-                .pages()
-                .into_iter()
-                .find(|&page| s.barycentres_on(page).next().is_some())?;
-            Some((s.clone(), page, s.root(page)?.to_owned()))
-        })
-        .expect("a demo multiple system");
+    let pair_system = space_simulation::fixtures::multiple();
+    let pair_page = 0;
+    let pair = pair_system.root(pair_page).unwrap().to_owned();
     let mut fleet = Fleet::default();
     let extent =
         space_simulation::system_extent_au(&pair_system, pair_page) * space_simulation::AU_METRES;
@@ -1438,12 +1423,12 @@ fn escaping_paths_mark_the_exit_and_pairs_anchor_at_their_barycentre() {
     }
 }
 
-fn galaxy_star_label(live: &Live, galaxy: &Galaxy) -> String {
+fn galaxy_star_label(live: &Live) -> String {
     let star = live
         .field
         .system()
         .stars_on(live.field.page())
         .next()
         .unwrap();
-    body_label(live, galaxy, &star.id)
+    body_label(live, &star.id)
 }

@@ -41,6 +41,16 @@ pub fn plane_tilt(key: &str) -> [f64; 3] {
     [(1.0 - 2.0 * unit(0)).acos(), unit(16) * TAU, unit(32) * TAU]
 }
 
+/// A system's orbital-plane tilt: its star's, from the star's ID. A
+/// hand-built system with no cell star, as in tests, is untilted.
+pub fn system_tilt(system: &space_shared::StarSystem) -> [f64; 3] {
+    if crate::galaxy::cells::parse_cell_star(&system.id).is_some() {
+        plane_tilt(&system.id)
+    } else {
+        [0.0; 3]
+    }
+}
+
 /// SplitMix64: small, fast and identical on every platform.
 #[derive(Clone)]
 pub(crate) struct Rng(u64);

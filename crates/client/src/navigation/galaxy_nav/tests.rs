@@ -1,20 +1,12 @@
 use super::*;
 use crate::Selection;
-use space_shared::PageStar;
-use space_simulation::galaxy::cells::planet_designation;
+use space_simulation::galaxy::cells::{catalogue_name, planet_designation};
 use space_simulation::galaxy::population::VISIBLE_MAGNITUDE;
 use space_simulation::{
     galaxy::Component,
     galaxy::cells::{Cell, Sky},
     galaxy::stream::{Loader, StarCell, StarPoint},
 };
-
-fn lists(systems: Vec<StarSystem>) -> Galaxy {
-    Galaxy {
-        source: String::new(),
-        systems,
-    }
-}
 
 #[test]
 fn pointer_picks_visible_off_centre_star_by_stable_id() {
@@ -155,7 +147,7 @@ fn grid_picking_matches_full_scan_and_caches_the_winner() {
 }
 
 #[test]
-fn generated_system_is_stable_and_has_no_tasks() {
+fn generated_system_is_stable() {
     let home = GalaxyModel::milky_way().home_pc;
     let mut loader = Loader::new(Sky::default(), 6.5);
     loader.aim(home);
@@ -173,15 +165,13 @@ fn generated_system_is_stable_and_has_no_tasks() {
         id: star.id(cell),
         position_ly: relative_ly(star.position_pc),
     };
-    let lists = lists(vec![]);
     let mut nav = Navigation {
         selection: Some(Selection::Star(picked.clone())),
         ..default()
     };
-    assert!(visit_selected(&mut nav, &lists));
-    let first = nav.system(&lists).cloned().unwrap();
+    assert!(visit_selected(&mut nav));
+    let first = nav.system().cloned().unwrap();
     assert!(!first.planets.is_empty());
-    assert!(first.planets.iter().all(|p| p.task.is_none()));
     assert_eq!(first.name, catalogue_name(&picked.id));
     assert_eq!(
         first.planets[0].designation,
@@ -189,73 +179,6 @@ fn generated_system_is_stable_and_has_no_tasks() {
     );
     assert_eq!(nav.selection, None);
     nav.selection = Some(Selection::Star(picked));
-    assert!(visit_selected(&mut nav, &lists));
-    assert_eq!(nav.system(&lists), Some(&first));
-}
-
-#[test]
-fn visiting_an_assigned_star_shows_its_tasks_without_changing_orbits() {
-    let home = GalaxyModel::milky_way().home_pc;
-    let mut sky = Sky::default();
-    let cell = Cell::containing(10, home).unwrap();
-    let star = sky.cell_star_at(cell, 0).unwrap();
-    let mut list = space_simulation::demo_galaxy().systems.remove(0);
-    list.page_stars = vec![PageStar {
-        page: 0,
-        id: star.id.clone(),
-        position_ly: relative_ly(star.position_pc).to_array(),
-    }];
-    list.position_ly = list.page_stars[0].position_ly;
-    let task = list.tasks().next().unwrap().1.clone();
-    let task_id = task.id.clone();
-    space_simulation::place(&mut list, vec![task]);
-    let lists = lists(vec![list.clone()]);
-    let mut nav = Navigation {
-        selection: page_pick(&list, 0).map(Selection::Star),
-        ..default()
-    };
-    assert_eq!(
-        describe(&lists, &star.id),
-        (list.name.clone(), Some((0, 1)))
-    );
-    assert!(visit_selected(&mut nav, &lists));
-    assert_eq!(nav.list(), Some(0));
-    assert_eq!(nav.page, 0);
-    let shown = nav.system(&lists).unwrap();
-    assert!(shown.task_planet(&task_id).is_some());
-    assert_eq!(
-        shown.planets[0].orbit,
-        space_simulation::galaxy::cells::cell_planetary_system(&star.id).unwrap()[0].orbit
-    );
-}
-
-#[test]
-fn visiting_a_later_list_page_keeps_its_own_star_and_page() {
-    let home = GalaxyModel::milky_way().home_pc;
-    let mut sky = Sky::default();
-    let cell = Cell::containing(10, home).unwrap();
-    let first = sky.cell_star_at(cell, 0).unwrap();
-    let second = sky.cell_star_at(cell, 1).unwrap();
-    let mut list = space_simulation::demo_galaxy().systems.remove(0);
-    list.page_stars = [first, second]
-        .into_iter()
-        .enumerate()
-        .map(|(page, star)| PageStar {
-            page: page as u32,
-            id: star.id,
-            position_ly: relative_ly(star.position_pc).to_array(),
-        })
-        .collect();
-    list.position_ly = list.page_stars[0].position_ly;
-    let mut task = list.tasks().next().unwrap().1.clone();
-    task.slot = space_simulation::planet_count(&list.page_stars[0].id);
-    space_simulation::place(&mut list, vec![task]);
-    let lists = lists(vec![list.clone()]);
-    let mut nav = Navigation {
-        selection: page_pick(&list, 1).map(Selection::Star),
-        ..default()
-    };
-    assert!(visit_selected(&mut nav, &lists));
-    assert_eq!(nav.page, 1);
-    assert_eq!(nav.system(&lists), Some(&list));
+    assert!(visit_selected(&mut nav));
+    assert_eq!(nav.system(), Some(&first));
 }

@@ -1,13 +1,13 @@
-//! Wireframe bodies, orbits and constellation links drawn with gizmos, and
+//! Wireframe bodies and orbits drawn with gizmos, and
 //! the lights and markers gathered while drawing them.
 use super::{
     camera::{CameraPose, SpaceCamera},
-    frames::{page_frame, page_offsets, spin_basis},
+    frames::{page_frame, spin_basis},
     location::{LEAVE_FACTOR, WIDE_METRES, body_range},
 };
 use crate::navigation::presentation::{PresentationMode, TableLayout};
 use crate::render::{self, Illumination, Lights, MAX_LIGHTS, Photometry, PlanetLight, StarLight};
-use crate::{Clock, Navigation, Universe};
+use crate::{Clock, Navigation};
 use bevy::{
     math::{DQuat, DVec3},
     prelude::*,
@@ -87,7 +87,6 @@ const TRAJECTORY_REFERENCE: Color = Color::srgb(0.95, 0.7, 0.3);
 const TRAJECTORY_IMPACT: Color = Color::srgb(0.95, 0.3, 0.25);
 /// Bodies below this on-screen radius, in logical pixels, draw as a single ring.
 const RING_PIXELS: f32 = 6.0;
-const LINK: Color = Color::srgb(0.12, 0.3, 0.4);
 
 /// Wide-view star sizes follow eye distance, never the camera's zoom range.
 pub(super) fn star_display_radius(physical: f64, away: f64, (table, wide): (bool, bool)) -> f64 {
@@ -171,7 +170,6 @@ struct Canvas<'a> {
     scale: f64,
     pose: &'a CameraPose,
     nav: &'a Navigation,
-    galaxy: &'a space_shared::Galaxy,
     system: &'a StarSystem,
     /// Plane of the page on display.
     frame: DQuat,
@@ -371,38 +369,6 @@ impl Canvas<'_> {
         }
     }
 
-    /// Joins the current list's page stars where they already are, like a star
-    /// chart: each star links to its nearest neighbour in a minimum spanning tree.
-    fn constellation(&self, gizmos: &mut Gizmos) {
-        let stars = page_offsets(self.system, self.pose.page);
-        let Some(&first) = stars.first() else {
-            return;
-        };
-        let mut joined = vec![false; stars.len()];
-        let mut nearest: Vec<_> = stars.iter().map(|s| ((*s - first).length(), 0)).collect();
-        joined[0] = true;
-        for _ in 1..stars.len() {
-            let Some(next) = (0..stars.len())
-                .filter(|&i| !joined[i])
-                .min_by(|&a, &b| nearest[a].0.total_cmp(&nearest[b].0))
-            else {
-                break;
-            };
-            joined[next] = true;
-            self.strip(
-                gizmos,
-                [self.world(stars[nearest[next].1]), self.world(stars[next])],
-                LINK,
-            );
-            for i in 0..stars.len() {
-                let distance = (stars[i] - stars[next]).length();
-                if !joined[i] && distance < nearest[i].0 {
-                    nearest[i] = (distance, next);
-                }
-            }
-        }
-    }
-
     /// Where a star or barycentre of the page is drawn, in its orbital-plane
     /// axes: on its orbit, or gathered at the primary in the table.
     fn member(&self, id: &str) -> DVec3 {
@@ -445,12 +411,7 @@ impl Canvas<'_> {
                 point,
                 depth: self.depth(centre),
                 radius: star.and_then(|(_, pixels)| *pixels).unwrap_or(0.0).max(5.0),
-                label: crate::navigation::objects::page_member_label(
-                    self.galaxy,
-                    system,
-                    pose.page,
-                    id,
-                ),
+                label: crate::navigation::objects::page_member_label(system, pose.page, id),
                 colour: star.map_or(BARYCENTRE_COLOUR, |(body, _)| body.colour),
                 object,
             });
@@ -753,7 +714,6 @@ impl Canvas<'_> {
 #[allow(clippy::too_many_arguments)]
 pub fn draw(
     mut gizmos: Gizmos,
-    universe: Res<Universe>,
     nav: Res<Navigation>,
     clock: Res<Clock>,
     pose: Res<CameraPose>,
@@ -777,12 +737,12 @@ pub fn draw(
     lights.eye = view.translation();
     lights.scale = pose.render_scale();
     lights.facing = view.rotation();
-    let visited = nav.system(&universe.0);
+    let visited = nav.system();
     let Some(system) = visited.or_else(|| fleet.craft.first().map(|live| live.field.system()))
     else {
         return;
     };
-    // During a page-to-page flight the camera may still be near the departure
+    // During a system-to-system flight the camera may still be near the departure
     // star. Do not draw the destination's AU-scale orbits from interstellar range.
     let planets_shown = visited.is_some() && body_range(&nav, system, &pose).is_some();
     let canvas = Canvas {
@@ -792,7 +752,6 @@ pub fn draw(
         scale: pose.render_scale(),
         pose: &pose,
         nav: &nav,
-        galaxy: &universe.0,
         system,
         frame: page_frame(system, pose.page),
         seconds: clock.0.seconds,
@@ -803,9 +762,6 @@ pub fn draw(
         giant_descent: debug.giant_descent && debug.atmospheres,
     };
     let markers = &mut markers.0;
-    if nav.overlays && nav.presentation_mode == PresentationMode::Constellation {
-        canvas.constellation(&mut gizmos);
-    }
     if let Some(range) = body_range(&nav, system, &pose) {
         // Zero where the camera arrives, and so where galactic points become
         // bodies, full at half that distance.

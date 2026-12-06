@@ -32,7 +32,7 @@ pub struct CameraPose {
     pub scale_distance: f64,
     /// 0 for orbital positions, 1 for the task table layout.
     pub layout: f64,
-    /// Page anchoring the camera (the list's first page in constellation view).
+    /// Page anchoring the camera.
     pub page: u32,
     /// Exact target-to-eye offset while following a craft, in galactic axes.
     /// Kept separate so adding it to a light-year-sized position cannot round it.

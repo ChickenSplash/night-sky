@@ -6,12 +6,11 @@ mod canvas;
 pub(crate) mod hud;
 pub mod inspector;
 pub mod kit;
-pub mod tasks;
 pub mod terminal;
 
 use crate::actions::UiCommand;
 use crate::{
-    Clock, Navigation, Universe,
+    Clock, Navigation,
     scene::{CameraPose, CameraRig, CameraVelocity, Markers},
 };
 use bevy::prelude::*;
@@ -38,8 +37,6 @@ type CameraState<'w> = (
 #[derive(Default)]
 pub struct Hud {
     styled: bool,
-    tasks_open: bool,
-    tasks: crate::ui::tasks::Tasks,
     time_drag_start: Option<f64>,
     speed_drag_start: Option<f64>,
     /// The limit when a magnitude drag began, and where it is now.
@@ -57,7 +54,6 @@ pub fn draw_ui(
         ResMut<browser::Browser>,
         Res<crate::search::Searches>,
     ),
-    universe: Res<Universe>,
     mut nav: ResMut<Navigation>,
     clock: Res<Clock>,
     overlay: Overlay,
@@ -100,7 +96,6 @@ pub fn draw_ui(
                 crate::devtools::WINDOW,
                 &mut tools.open,
             ),
-            ("✔", "Tasks", tasks::WINDOW, &mut hud.tasks_open),
             (
                 "🔍",
                 "Object browser (Ctrl+K)",
@@ -121,29 +116,16 @@ pub fn draw_ui(
         browser::View {
             searches: &searches,
             nav: &nav,
-            universe: &universe,
             field: &starfield,
             craft: now,
         },
         &mut out,
     );
-    crate::ui::tasks::window(
-        ctx,
-        &mut hud.tasks_open,
-        &universe.0,
-        &nav,
-        &mut hud.tasks,
-        &mut out,
-    );
-    if universe.is_changed() {
-        hud.object_inspector.invalidate();
-    }
     inspector::window::show(
         ctx,
         &mut hud.object_inspector,
         inspector::window::View {
             nav: &nav,
-            galaxy: &universe.0,
             field: &starfield,
             now,
         },
@@ -166,7 +148,7 @@ pub fn draw_ui(
     }
     let moving_with = match &nav.anchor {
         // The location's deepest crumb, named as the breadcrumb names it.
-        Some(crate::Anchor::Body(_)) => crate::ui::breadcrumb::trail(&nav, &universe.0)
+        Some(crate::Anchor::Body(_)) => crate::ui::breadcrumb::trail(&nav)
             .pop()
             .map(|crumb| crumb.label),
         Some(crate::Anchor::Craft(id)) => fleet.get(id).map(|live| live.craft.name.clone()),
@@ -184,25 +166,12 @@ pub fn draw_ui(
     magnitude_control(ctx, rect, nav.magnitude, &mut hud.magnitude_drag, &mut out);
     exposure_controls(ctx, rect, &nav, &mut hud.exposure_drags, &mut out);
     canvas_overlay(
-        ctx,
-        rect,
-        &universe.0,
-        &nav,
-        &markers,
-        &rig,
-        &pose,
-        &starfield,
-        &velocity,
-        &mut out,
+        ctx, rect, &nav, &markers, &rig, &pose, &starfield, &velocity, &mut out,
     );
-    if universe.is_changed() {
-        hud.inspector.invalidate();
-    }
     crate::ui::breadcrumb::show(
         ctx,
         rect,
         &nav,
-        &universe.0,
         &starfield,
         &mut hud.inspector,
         now,
@@ -226,7 +195,7 @@ fn viewport(rect: egui::Rect, screen: egui::Rect, pixels: f32) -> bevy::camera::
     }
 }
 
-/// ⚙ Debug console, ✔ Tasks, 🔍 Object browser and ⓘ Object Inspector, top to bottom,
+/// ⚙ Debug console, 🔍 Object browser and ⓘ Object Inspector, top to bottom,
 /// free-floating at the top right of the view. Each toggles its window, by key.
 fn icons<const N: usize>(
     ctx: &egui::Context,

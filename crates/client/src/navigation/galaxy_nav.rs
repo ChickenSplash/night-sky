@@ -1,15 +1,13 @@
-//! Picking and visiting stars. List pages are ordinary galactic stars: the same
-//! click picks and visits any of them, with tasks as an optional overlay.
+//! Picking and visiting stars: the same click picks and visits any of them.
 use crate::{
-    Navigation, Visit,
+    Navigation,
     scene::{CameraPose, CameraRig},
     stars::stream::Starfield,
 };
 use bevy::{math::DVec3, prelude::*};
-use space_shared::{Galaxy, StarSystem};
+use space_shared::StarSystem;
 use space_simulation::{
     LY_METRES,
-    galaxy::cells::catalogue_name,
     galaxy::population::reach_sq_per_luminosity,
     galaxy::{GalaxyModel, PC_METRES},
 };
@@ -156,49 +154,7 @@ pub fn picked_id(field: &Starfield, id: &str) -> Option<PickedStar> {
     })
 }
 
-/// A list page's star, as if picked.
-pub fn page_pick(system: &StarSystem, page: u32) -> Option<PickedStar> {
-    system.page_star(page).map(|star| PickedStar {
-        id: star.id.clone(),
-        position_ly: DVec3::from_array(star.position_ly),
-    })
-}
-
-/// The list and page a star carries, if any.
-pub fn mapped(lists: &Galaxy, id: &str) -> Option<(usize, u32)> {
-    lists
-        .systems
-        .iter()
-        .enumerate()
-        .find_map(|(index, system)| {
-            system
-                .page_stars
-                .iter()
-                .find(|star| star.id == id)
-                .map(|star| (index, star.page))
-        })
-}
-
-/// A star's name and, for a list page, its page and the list's page count.
-pub fn describe(lists: &Galaxy, id: &str) -> (String, Option<(u32, usize)>) {
-    match mapped(lists, id) {
-        Some((list, page)) => {
-            let system = &lists.systems[list];
-            (system.name.clone(), Some((page, system.pages().len())))
-        }
-        None => (catalogue_name(id), None),
-    }
-}
-
-/// A star's display name, with its system number for a list page.
-pub fn label(lists: &Galaxy, id: &str) -> String {
-    match describe(lists, id) {
-        (name, Some((page, _))) => format!("{name} · system {}", page + 1),
-        (name, None) => name,
-    }
-}
-
-/// A task-free system built from a cell star's ID alone.
+/// A system built from a cell star's ID alone.
 pub fn generated(id: &str, position_ly: DVec3) -> Option<StarSystem> {
     let start = std::time::Instant::now();
     let system = space_simulation::generated_system(id, position_ly.to_array());
@@ -209,37 +165,28 @@ pub fn generated(id: &str, position_ly: DVec3) -> Option<StarSystem> {
     system
 }
 
-/// Fly to the selected star: its list page when it has one, or its generated
-/// system.
-pub fn visit_selected(nav: &mut Navigation, lists: &Galaxy) -> bool {
+/// Fly to the selected star's system.
+pub fn visit_selected(nav: &mut Navigation) -> bool {
     let Some(picked) = nav.selected_star().cloned() else {
         return false;
     };
-    if let Some((list, page)) = mapped(lists, &picked.id) {
-        nav.arrive(Visit::List(list), page, lists);
-    } else if let Some(system) = generated(&picked.id, picked.position_ly) {
-        nav.arrive(Visit::Generated(Box::new(system)), 0, lists);
-    } else {
+    let Some(system) = generated(&picked.id, picked.position_ly) else {
         return false;
-    }
+    };
+    nav.arrive(system);
     true
 }
 
 /// How a star by ID can be visited from here.
 enum Route {
-    List(usize, u32),
     Visited,
     /// Streamed, or found by a search (`Navigation::charted`).
     Located(PickedStar),
 }
 
 /// Resolves a route without generating a system, so the UI can ask every frame.
-fn route(nav: &Navigation, lists: &Galaxy, field: &Starfield, id: &str) -> Option<Route> {
-    if let Some((system, page)) = crate::navigation::objects::known_system(lists, id) {
-        let list = lists.systems.iter().position(|list| list.id == system.id)?;
-        return Some(Route::List(list, page));
-    }
-    if matches!(&nav.visit, Some(Visit::Generated(system)) if system.id == id) {
+fn route(nav: &Navigation, field: &Starfield, id: &str) -> Option<Route> {
+    if nav.system().is_some_and(|system| system.id == id) {
         return Some(Route::Visited);
     }
     picked_id(field, id)
@@ -252,30 +199,18 @@ fn route(nav: &Navigation, lists: &Galaxy, field: &Starfield, id: &str) -> Optio
         .map(Route::Located)
 }
 
-pub fn reachable(nav: &Navigation, lists: &Galaxy, field: &Starfield, id: &str) -> bool {
-    route(nav, lists, field, id).is_some()
+pub fn reachable(nav: &Navigation, field: &Starfield, id: &str) -> bool {
+    route(nav, field, id).is_some()
 }
 
 /// Resolve selection without visiting or generating a whole planetary system.
-pub fn selectable_star(
-    nav: &Navigation,
-    lists: &Galaxy,
-    field: &Starfield,
-    id: &str,
-) -> Option<PickedStar> {
+pub fn selectable_star(nav: &Navigation, field: &Starfield, id: &str) -> Option<PickedStar> {
     let key = space_simulation::star::multiple::system_key(id);
-    let mut star = match route(nav, lists, field, key)? {
+    let mut star = match route(nav, field, key)? {
         Route::Located(star) => star,
-        Route::List(index, page) => {
-            let system = &lists.systems[index];
-            page_pick(system, page).unwrap_or_else(|| PickedStar {
-                id: key.into(),
-                position_ly: DVec3::from_array(system.position_ly),
-            })
-        }
         Route::Visited => PickedStar {
             id: key.into(),
-            position_ly: DVec3::from_array(nav.system(lists)?.position_ly),
+            position_ly: DVec3::from_array(nav.system()?.position_ly),
         },
     };
     star.id = id.to_owned();
@@ -283,12 +218,11 @@ pub fn selectable_star(
 }
 
 /// Fly to any star's system and frame it, as a second click on the star does.
-pub fn visit_star(nav: &mut Navigation, lists: &Galaxy, field: &Starfield, id: &str) -> bool {
-    match route(nav, lists, field, id) {
-        Some(Route::List(list, page)) => nav.arrive(Visit::List(list), page, lists),
-        Some(Route::Visited) => nav.frame(lists),
+pub fn visit_star(nav: &mut Navigation, field: &Starfield, id: &str) -> bool {
+    match route(nav, field, id) {
+        Some(Route::Visited) => nav.frame(),
         Some(Route::Located(star)) => match generated(id, star.position_ly) {
-            Some(system) => nav.arrive(Visit::Generated(Box::new(system)), 0, lists),
+            Some(system) => nav.arrive(system),
             None => return false,
         },
         None => return false,

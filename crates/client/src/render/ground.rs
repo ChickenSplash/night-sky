@@ -812,8 +812,7 @@ mod tests {
     use super::*;
 
     fn planet() -> Planet {
-        let galaxy = space_simulation::demo_galaxy();
-        galaxy.systems[0].planets[0].clone()
+        space_simulation::fixtures::single().planets[0].clone()
     }
 
     fn earth() -> Spheroid {

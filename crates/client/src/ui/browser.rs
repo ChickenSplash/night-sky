@@ -7,11 +7,11 @@ mod filters;
 mod picker;
 mod results;
 
+use crate::Navigation;
 use crate::actions::UiCommand;
 use crate::search::Searches;
 use crate::ui::kit::TooltipExt;
 use crate::ui::kit::{self, Theme};
-use crate::{Navigation, Universe};
 use bevy::prelude::*;
 use bevy_egui::egui;
 use filters::Chip;
@@ -81,7 +81,6 @@ fn follow(mut commands: MessageReader<UiCommand>, mut browser: ResMut<Browser>) 
 pub struct View<'a> {
     pub searches: &'a Searches,
     pub nav: &'a Navigation,
-    pub universe: &'a Universe,
     pub field: &'a crate::stars::stream::Starfield,
     pub craft: crate::craft::Now<'a>,
 }
@@ -267,7 +266,7 @@ impl Browser {
         let theme = &THEME;
         let here = view
             .nav
-            .location(&view.universe.0)
+            .location()
             .map(|system| crate::navigation::objects::star_id(system, view.nav.page))
             .map(|id| space_simulation::star::multiple::system_key(&id).to_owned())
             .filter(|key| space_simulation::galaxy::cells::parse_cell_star(key).is_some());

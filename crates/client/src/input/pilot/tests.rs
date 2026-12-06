@@ -18,8 +18,7 @@ fn actions(keys: &[KeyCode]) -> Actions {
 }
 
 fn ship() -> (Fleet, String) {
-    let galaxy = space_simulation::demo_galaxy();
-    let system = galaxy.systems[0].clone();
+    let system = space_simulation::fixtures::airless();
     let page = system.first_page();
     let planet = system.on_page(page).next().unwrap().id.clone();
     let mut fleet = Fleet::default();

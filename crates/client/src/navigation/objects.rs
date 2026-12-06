@@ -1,8 +1,6 @@
 //! Stable inspection identities, independent of the scene's visited system.
-use std::borrow::Cow;
-
 use bevy::math::DVec3;
-use space_shared::{Galaxy, Planet, StarSystem};
+use space_shared::{Planet, StarSystem};
 
 pub use space_simulation::objects::ObjectRef;
 
@@ -11,7 +9,6 @@ pub fn selection_command(object: &ObjectRef) -> crate::actions::UiCommand {
     use crate::actions::UiCommand;
     match object {
         ObjectRef::Galaxy => UiCommand::SelectGalaxy,
-        ObjectRef::List { id } => UiCommand::SelectList { id: id.clone() },
         ObjectRef::Star { id } => UiCommand::SelectStar { id: id.clone() },
         ObjectRef::Barycentre { id } => UiCommand::SelectBarycentre { id: id.clone() },
         ObjectRef::Planet { id } => UiCommand::Inspect { planet: id.clone() },
@@ -19,8 +16,7 @@ pub fn selection_command(object: &ObjectRef) -> crate::actions::UiCommand {
     }
 }
 
-/// Planet IDs encode their host, and so their system's key, including for
-/// planets on list pages.
+/// Planet IDs encode their host, and so their system's key.
 pub fn parent_star(id: &str) -> Option<&str> {
     Some(space_simulation::star::multiple::system_key(planet_host(
         id,
@@ -69,51 +65,30 @@ pub fn member_label(name: &str, letters: &str) -> String {
     }
 }
 
-/// A page's system as the breadcrumb names it: "System 2" on a list, as the
-/// page controls number them, else the star's own name.
-pub fn system_name(galaxy: &Galaxy, system: &StarSystem, page: u32) -> String {
-    if galaxy.systems.iter().any(|list| list.id == system.id) {
-        let number = system.pages().iter().position(|p| *p == page).unwrap_or(0) + 1;
-        format!("System {number}")
-    } else {
-        system.name.clone()
-    }
-}
-
-/// A star's or pair's label, such as "System 2 B": its system's name and
+/// A star's or pair's label, such as "TS 1-2-3 B": its system's name and
 /// its letters within it.
-pub fn page_member_label(galaxy: &Galaxy, system: &StarSystem, page: u32, id: &str) -> String {
+pub fn page_member_label(system: &StarSystem, _page: u32, id: &str) -> String {
     let letters = match system.barycentre(id) {
         Some(pair) => pair.component.as_str(),
         None => space_simulation::star::multiple::member_letters(id),
     };
-    member_label(&system_name(galaxy, system, page), letters)
+    member_label(&system.name, letters)
 }
 
 pub fn star_id(system: &StarSystem, page: u32) -> String {
     space_simulation::craft::voyage::page_star_id(system, page)
 }
 
-/// Resolve remote bodies without visiting them or relying on streamed meshes.
-pub fn known_system<'a>(galaxy: &'a Galaxy, star: &str) -> Option<(&'a StarSystem, u32)> {
-    space_simulation::craft::voyage::listed_page(galaxy, star)
-}
-
-pub fn system<'a>(galaxy: &'a Galaxy, star: &str) -> Option<(Cow<'a, StarSystem>, u32)> {
-    if let Some((system, page)) = known_system(galaxy, star) {
-        return Some((Cow::Borrowed(system), page));
-    }
+/// A system by its star's key, for inspection without visiting it.
+pub fn system(star: &str) -> Option<StarSystem> {
     // Inspection needs properties, not a spatial position. This placeholder
     // origin must never be used for travel; visits resolve the real star position.
     crate::navigation::galaxy_nav::generated(star, DVec3::ZERO)
-        .map(|system| (Cow::Owned(system), 0))
 }
 
-pub fn planet(galaxy: &Galaxy, id: &str) -> Option<Planet> {
-    let (system, _) = system(galaxy, parent_star(id)?)?;
-    system
+pub fn planet(id: &str) -> Option<Planet> {
+    system(parent_star(id)?)?
         .planets
-        .iter()
+        .into_iter()
         .find(|planet| planet.id == id)
-        .cloned()
 }

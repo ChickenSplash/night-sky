@@ -42,36 +42,34 @@ fn region(i: i64) -> Wait {
 
 #[test]
 fn bounded_deduplicated_demands_precede_speculation_and_expire() {
-    let lists = Galaxy::default();
     let fake = Fake::default();
     let mut loader = Loader::new(fake.clone());
-    loader.begin_round(1, &lists);
+    loader.begin_round(1);
     for i in 0..MAX_QUEUED as i64 + 10 {
-        loader.request(&region(i), false, &lists);
+        loader.request(&region(i), false);
     }
     for _ in 0..10 {
-        loader.request(&region(999), true, &lists);
+        loader.request(&region(999), true);
     }
     assert_eq!(loader.counts(), (MAX_QUEUED, 0));
     loader.dispatch();
     assert_eq!(loader.counts(), (MAX_QUEUED - MAX_RUNNING, MAX_RUNNING));
     assert_eq!(fake.submitted.borrow()[0].0, Request::of(&region(999)));
     // Changing course discards queued work, but lets the two running jobs finish.
-    loader.begin_round(2, &lists);
+    loader.begin_round(2);
     assert_eq!(loader.counts(), (0, MAX_RUNNING));
     for (_, slot) in fake.submitted.borrow().iter() {
         *slot.borrow_mut() = Some(Ok(Reply::Region {
             candidates: Vec::new(),
         }));
     }
-    loader.begin_round(3, &lists);
-    assert!(loader.request(&region(999), true, &lists));
+    loader.begin_round(3);
+    assert!(loader.request(&region(999), true));
     assert_eq!(loader.counts(), (0, 0));
 }
 
 #[test]
 fn one_ship_waits_while_another_advances_then_replays_identically() {
-    let lists = Galaxy::default();
     let fake = Fake::default();
     let mut loader = Loader::new(fake.clone());
     let mut slow = voyage();
@@ -90,22 +88,22 @@ fn one_ship_waits_while_another_advances_then_replays_identically() {
         .warp
         .set_speed(crate::LIGHT_SPEED_MS * 2.0)
         .unwrap();
-    loader.begin_round(1, &lists);
+    loader.begin_round(1);
     let before = slow.craft.clone();
-    let waiting = loader.catch_up(&mut slow, 10, 20, &lists);
+    let waiting = loader.catch_up(&mut slow, 10, 20);
     assert_eq!(waiting.steps, 0);
     assert!(waiting.waiting.is_some());
     assert_eq!(slow.craft, before);
-    assert_eq!(loader.catch_up(&mut fast, 10, 20, &lists).steps, 10);
+    assert_eq!(loader.catch_up(&mut fast, 10, 20).steps, 10);
     loader.dispatch();
     assert_eq!(fake.submitted.borrow().len(), 1);
     *fake.submitted.borrow()[0].1.borrow_mut() = Some(Ok(Reply::Region {
         candidates: Vec::new(),
     }));
-    loader.begin_round(2, &lists);
-    assert_eq!(loader.catch_up(&mut slow, 10, 3, &lists).steps, 3);
+    loader.begin_round(2);
+    assert_eq!(loader.catch_up(&mut slow, 10, 3).steps, 3);
     assert_eq!(slow.craft.tick, 3, "catch-up budget is respected");
-    assert_eq!(loader.catch_up(&mut slow, 10, 20, &lists).steps, 7);
+    assert_eq!(loader.catch_up(&mut slow, 10, 20).steps, 7);
     for _ in 0..10 {
         prompt.step(&loader.cache).unwrap();
     }
@@ -115,15 +113,14 @@ fn one_ship_waits_while_another_advances_then_replays_identically() {
 
 #[test]
 fn failed_jobs_are_retryable_without_inline_generation() {
-    let lists = Galaxy::default();
     let fake = Fake::default();
     let mut loader = Loader::new(fake.clone());
-    loader.request(&region(0), true, &lists);
+    loader.request(&region(0), true);
     loader.dispatch();
     *fake.submitted.borrow()[0].1.borrow_mut() = Some(Err("offline".into()));
-    loader.begin_round(1, &lists);
+    loader.begin_round(1);
     assert_eq!(loader.error.as_deref(), Some("offline"));
-    assert!(!loader.request(&region(0), true, &lists));
+    assert!(!loader.request(&region(0), true));
     loader.dispatch();
     assert_eq!(fake.submitted.borrow().len(), 2);
     assert!(loader.cache.region(Region([0; 3])).is_none());
@@ -131,9 +128,9 @@ fn failed_jobs_are_retryable_without_inline_generation() {
     *fake.submitted.borrow()[1].1.borrow_mut() = Some(Ok(Reply::Region {
         candidates: Vec::new(),
     }));
-    loader.begin_round(2, &lists);
+    loader.begin_round(2);
     assert!(loader.error.is_none());
-    assert!(loader.request(&region(0), true, &lists));
+    assert!(loader.request(&region(0), true));
 }
 
 #[test]
@@ -175,7 +172,6 @@ fn prefetch_tracks_boundaries_slowdown_and_turns_without_scanning_ftl_routes() {
 #[test]
 fn only_approached_systems_are_prefetched() {
     use crate::galaxy::neighbourhood::Candidate;
-    let lists = Galaxy::default();
     let ship = voyage();
     let mut cache = Cache::default();
     let near = Candidate {
@@ -193,7 +189,6 @@ fn only_approached_systems_are_prefetched() {
         Reply::Region {
             candidates: vec![near.clone(), far],
         },
-        &lists,
     );
     assert_eq!(prefetch(&ship, &cache), vec![Wait::System(near)]);
 }
@@ -217,13 +212,12 @@ fn an_orbit_needs_no_census_but_a_near_departure_prepares_one() {
 
 #[test]
 fn a_speculative_request_is_promoted_when_a_step_needs_it() {
-    let lists = Galaxy::default();
     let fake = Fake::default();
     let mut loader = Loader::new(fake.clone());
     for i in 0..5 {
-        loader.request(&region(i), false, &lists);
+        loader.request(&region(i), false);
     }
-    loader.request(&region(4), true, &lists);
+    loader.request(&region(4), true);
     loader.dispatch();
     assert_eq!(fake.submitted.borrow()[0].0, Request::of(&region(4)));
     assert_eq!(loader.counts(), (3, 2));

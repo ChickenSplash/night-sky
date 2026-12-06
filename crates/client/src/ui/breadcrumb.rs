@@ -4,7 +4,7 @@ use crate::actions::UiCommand;
 use crate::navigation::objects::{self, ObjectRef};
 use crate::ui::kit::halo::{CURRENT, HOVER, HUD_LINE_GAP, HUD_PADDING, LINK, halo_text};
 use bevy_egui::egui;
-use space_shared::{Galaxy, StarSystem};
+use space_shared::StarSystem;
 
 /// Crumbs from below a system's outermost barycentre down to a planet's host:
 /// none around a single star, its star in a binary, and the close pair too in a
@@ -43,8 +43,6 @@ fn root_letters(system: &StarSystem, page: u32) -> String {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Level {
     Galaxy,
-    /// A list's constellation.
-    List,
     Star,
     /// A pair within a multiple system.
     Barycentre,
@@ -60,29 +58,16 @@ pub struct Crumb {
 }
 
 /// Where the camera physically is. Selection is deliberately not consulted.
-pub fn trail(nav: &Navigation, galaxy: &Galaxy) -> Vec<Crumb> {
+pub fn trail(nav: &Navigation) -> Vec<Crumb> {
     let mut trail = vec![Crumb {
         level: Level::Galaxy,
         label: "Milky Way".into(),
         object: ObjectRef::Galaxy,
     }];
-    let list = nav
-        .location(galaxy)
-        .and_then(|_| nav.list())
-        .and_then(|index| galaxy.systems.get(index));
-    if let Some(list) = list {
-        trail.push(Crumb {
-            level: Level::List,
-            label: list.name.clone(),
-            object: ObjectRef::List {
-                id: list.id.clone(),
-            },
-        });
-    }
-    let Some(system) = nav.location(galaxy) else {
+    let Some(system) = nav.location() else {
         return trail;
     };
-    let name = objects::system_name(galaxy, system, nav.page);
+    let name = system.name.clone();
     // A multiple system is its outermost barycentre, named for all its stars.
     trail.push(Crumb {
         level: Level::Star,
@@ -113,15 +98,14 @@ pub fn trail(nav: &Navigation, galaxy: &Galaxy) -> Vec<Crumb> {
 }
 
 /// Keyboard navigation stays separate from breadcrumb selection.
-pub fn up(nav: &Navigation, galaxy: &Galaxy) -> Option<UiCommand> {
-    if nav.location_body.is_some() {
-        return Some(UiCommand::ShowPage { page: nav.page });
-    }
-    if nav.location(galaxy).is_some()
-        && let Some(index) = nav.list()
+pub fn up(nav: &Navigation) -> Option<UiCommand> {
+    if nav.location_body.is_some()
+        && let Some(system) = nav.system()
     {
-        return Some(UiCommand::Jump {
-            list: galaxy.systems[index].id.clone(),
+        // Back out from a body to its whole system.
+        return Some(UiCommand::VisitStar {
+            id: system.id.clone(),
+            presentation_mode: crate::navigation::presentation::PresentationMode::Simulation,
         });
     }
     if nav.visit.is_some() {
@@ -132,13 +116,13 @@ pub fn up(nav: &Navigation, galaxy: &Galaxy) -> Option<UiCommand> {
 
 /// The selected object's hierarchy. A craft hangs below the planet it
 /// orbits, else below its system's star.
-pub fn selection_trail(nav: &Navigation, galaxy: &Galaxy, now: crate::craft::Now) -> Vec<Crumb> {
+pub fn selection_trail(nav: &Navigation, now: crate::craft::Now) -> Vec<Crumb> {
     let Some(selection) = &nav.selection else {
         return Vec::new();
     };
     let object = selection.object();
     let ObjectRef::Craft { id } = &object else {
-        return object_trail(nav, galaxy, object);
+        return object_trail(nav, object);
     };
     let Some(live) = now.get(id) else {
         return Vec::new();
@@ -154,7 +138,7 @@ pub fn selection_trail(nav: &Navigation, galaxy: &Galaxy, now: crate::craft::Now
     let mut trail = if live.star().is_empty() {
         Vec::new()
     } else {
-        object_trail(nav, galaxy, parent)
+        object_trail(nav, parent)
     };
     trail.push(Crumb {
         level: Level::Craft,
@@ -164,25 +148,13 @@ pub fn selection_trail(nav: &Navigation, galaxy: &Galaxy, now: crate::craft::Now
     trail
 }
 
-fn object_trail(nav: &Navigation, galaxy: &Galaxy, object: ObjectRef) -> Vec<Crumb> {
+fn object_trail(nav: &Navigation, object: ObjectRef) -> Vec<Crumb> {
     if object == ObjectRef::Galaxy {
         return vec![Crumb {
             level: Level::Galaxy,
             label: "Milky Way".into(),
             object,
         }];
-    }
-    if let ObjectRef::List { id } = &object {
-        let Some(list) = galaxy.systems.iter().find(|list| list.id == *id) else {
-            return Vec::new();
-        };
-        let mut trail = object_trail(nav, galaxy, ObjectRef::Galaxy);
-        trail.push(Crumb {
-            level: Level::List,
-            label: list.name.clone(),
-            object,
-        });
-        return trail;
     }
     let star = match &object {
         ObjectRef::Star { id } | ObjectRef::Barycentre { id } => {
@@ -199,27 +171,13 @@ fn object_trail(nav: &Navigation, galaxy: &Galaxy, object: ObjectRef) -> Vec<Cru
         label: "Milky Way".into(),
         object: ObjectRef::Galaxy,
     }];
-    // A list page, or the generated system being visited.
-    let local = objects::known_system(galaxy, star).or_else(|| {
-        let system = nav.system(galaxy)?;
-        let page = system
-            .pages()
-            .into_iter()
-            .find(|page| objects::star_id(system, *page) == star)?;
-        Some((system, page))
-    });
+    // The system being visited.
+    let local = nav
+        .system()
+        .filter(|system| objects::star_id(system, 0) == star)
+        .map(|system| (system, 0));
     if let Some((system, page)) = local {
-        let list = galaxy.systems.iter().find(|list| list.id == system.id);
-        if let Some(list) = list {
-            trail.push(Crumb {
-                level: Level::List,
-                label: list.name.clone(),
-                object: ObjectRef::List {
-                    id: list.id.clone(),
-                },
-            });
-        }
-        let name = objects::system_name(galaxy, system, page);
+        let name = system.name.clone();
         trail.push(Crumb {
             level: Level::Star,
             label: objects::member_label(&name, &root_letters(system, page)),
@@ -244,7 +202,7 @@ fn object_trail(nav: &Navigation, galaxy: &Galaxy, object: ObjectRef) -> Vec<Cru
     } else {
         // A remote system, never generated whole here: its host is in the
         // planet's ID, though not a triple's pair above it.
-        let name = crate::navigation::galaxy_nav::label(galaxy, star);
+        let name = space_simulation::galaxy::cells::catalogue_name(star);
         trail.push(Crumb {
             level: Level::Star,
             label: objects::member_label(&name, &objects::system_letters(star)),
@@ -297,7 +255,6 @@ pub fn show(
     ctx: &egui::Context,
     rect: egui::Rect,
     nav: &Navigation,
-    galaxy: &Galaxy,
     field: &crate::stars::stream::Starfield,
     inspector: &mut crate::ui::inspector::Cache,
     now: crate::craft::Now,
@@ -315,8 +272,8 @@ pub fn show(
             ui.set_max_width((rect.width() - HUD_PADDING * 2.0).max(1.0));
             // Area's previous natural height must not constrain a newly longer tab.
             ui.set_max_height((rect.height() - HUD_PADDING * 2.0).max(1.0));
-            let location = trail(nav, galaxy);
-            let selected = selection_trail(nav, galaxy, now);
+            let location = trail(nav);
+            let selected = selection_trail(nav, now);
             let active = inspector_object(nav, &location);
             for (title, trail) in [("Location", &location), ("Selected", &selected)] {
                 if trail.is_empty() {
@@ -356,9 +313,7 @@ pub fn show(
                 .max_height(height)
                 .min_scrolled_height(1.0)
                 .show(ui, |ui| {
-                    crate::ui::inspector::show(
-                        ui, &active, nav, galaxy, field, inspector, now, out,
-                    );
+                    crate::ui::inspector::show(ui, &active, nav, field, inspector, now, out);
                 });
         });
     // Background areas are excluded by egui's normal pointer-area test.

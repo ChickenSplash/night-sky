@@ -127,12 +127,8 @@ impl Plugin for SearchPlugin {
 }
 
 /// The craft as they are now, for a request about to be sent.
-pub fn live_now(
-    fleet: &crate::craft::Fleet,
-    universe: &crate::Universe,
-    clock: &crate::Clock,
-) -> Vec<LiveObject> {
-    crate::craft::live_objects(fleet, &universe.0, clock.0.seconds)
+pub fn live_now(fleet: &crate::craft::Fleet, clock: &crate::Clock) -> Vec<LiveObject> {
+    crate::craft::live_objects(fleet, clock.0.seconds)
 }
 
 /// Takes in the service's updates, and refreshes the shown request's copy
@@ -174,13 +170,9 @@ fn apply(
     mut searches: ResMut<Searches>,
     rig: Res<CameraRig>,
     pose: Res<CameraPose>,
-    scene: (
-        Res<crate::craft::Fleet>,
-        Res<crate::Universe>,
-        Res<crate::Clock>,
-    ),
+    scene: (Res<crate::craft::Fleet>, Res<crate::Clock>),
 ) {
-    let (fleet, universe, clock) = scene;
+    let (fleet, clock) = scene;
     for command in commands.read() {
         match command {
             UiCommand::Search { query } => {
@@ -192,7 +184,7 @@ fn apply(
                 }
                 let origin = camera_pc(&rig, &pose);
                 let cap = searches.work_cap;
-                let live = live_now(&fleet, &universe, &clock);
+                let live = live_now(&fleet, &clock);
                 searches.shown = searches
                     .hub
                     .submit(Asker::Game, query, origin, cap, &live)

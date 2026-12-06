@@ -36,17 +36,29 @@ const MULTIPLE: Fixture = Fixture {
     },
 };
 
-/// A single star with an airless planet beside planets with air.
+/// A single star with planets with air, and an airless planet with room
+/// round it for a ship's orbit.
 const AIRLESS: Fixture = Fixture {
     name: "airless",
-    pinned: "g3c020000008a.2.4",
+    pinned: "g3c020000008a.2.0",
     wants: |s| {
         let air = |p: &space_shared::Planet| p.environment.as_ref().map(|e| e.atmosphere.is_some());
         s.stars.len() == 1
-            && s.planets.iter().any(|p| air(p) == Some(false))
+            && airless_planet(s).is_some()
             && s.planets.iter().any(|p| air(p) == Some(true))
     },
 };
+
+/// The first airless planet of `system` whose Hill sphere is at least 50
+/// times its radius, so a low orbit round it is undisturbed by its star.
+pub fn airless_planet(system: &StarSystem) -> Option<&space_shared::Planet> {
+    system.planets.iter().find(|p| {
+        p.environment
+            .as_ref()
+            .is_some_and(|e| e.atmosphere.is_none())
+            && crate::craft::planet_reach_m(system, p) > 50.0 * p.radius_km * 1000.0
+    })
+}
 
 /// A generated system by its star's ID, placed relative to home.
 pub fn system(id: &str) -> Option<StarSystem> {

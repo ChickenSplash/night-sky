@@ -52,48 +52,39 @@ fn trim_sky(sky: &mut crate::galaxy::cells::Sky) {
 }
 
 /// Rotation from a page's orbital-plane axes into galactic axes.
-pub fn page_basis(system: &space_shared::StarSystem, page: u32) -> DQuat {
-    let [inclination, node, twist] = system
-        .page_star(page)
-        .map_or([0.0; 3], |star| crate::plane_tilt(&star.id));
+pub fn page_basis(system: &space_shared::StarSystem, _page: u32) -> DQuat {
+    let [inclination, node, twist] = crate::system_tilt(system);
     DQuat::from_rotation_y(node)
         * DQuat::from_rotation_x(inclination)
         * DQuat::from_rotation_y(twist)
 }
 
-/// The ID a page's frame is named by: its assigned cell star, else the
-/// list's legacy key.
-pub fn page_star_id(system: &space_shared::StarSystem, page: u32) -> String {
-    system
-        .page_star(page)
-        .map_or_else(|| crate::star_id(&system.id, page), |star| star.id.clone())
+/// The ID a system's frame is named by: its star's.
+pub fn page_star_id(system: &space_shared::StarSystem, _page: u32) -> String {
+    system.id.clone()
 }
 
-/// Where a page's frame is anchored, in parsecs from the galactic centre,
-/// from seeds and the system alone. A cell star's page sits at the star's
-/// seeded position, the same one arrival uses, so a craft placed in a system
-/// and one flying into it agree to the metre. A legacy page with no cell
-/// star sits where its list puts it.
+/// Where a system's frame is anchored, in parsecs from the galactic centre,
+/// from seeds: the star's seeded position, the same one arrival uses, so a
+/// craft placed in a system and one flying into it agree to the metre. A
+/// hand-built system with no cell star sits where its record puts it.
 pub fn frame_origin_pc(
     sky: &mut crate::galaxy::cells::Sky,
     system: &space_shared::StarSystem,
     page: u32,
 ) -> [f64; 3] {
-    let origin = system
-        .page_star(page)
-        .and_then(|star| sky.star(&star.id))
+    let origin = sky
+        .star(&page_star_id(system, page))
         .map_or_else(|| listed_origin_pc(system, page), |star| star.position_pc);
     trim_sky(sky);
     origin
 }
 
-/// A page's position as its list gives it, in parsecs from the galactic
-/// centre: for legacy pages, which seeds cannot place.
-pub fn listed_origin_pc(system: &space_shared::StarSystem, page: u32) -> [f64; 3] {
+/// A system's position as its record gives it, in parsecs from the galactic
+/// centre.
+pub fn listed_origin_pc(system: &space_shared::StarSystem, _page: u32) -> [f64; 3] {
     let home = crate::galaxy::GalaxyModel::milky_way().home_pc;
-    let ly = system
-        .page_star(page)
-        .map_or(system.position_ly, |star| star.position_ly);
+    let ly = system.position_ly;
     std::array::from_fn(|i| home[i] + ly[i] * LY_METRES / PC_METRES)
 }
 

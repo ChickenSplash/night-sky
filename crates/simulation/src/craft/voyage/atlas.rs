@@ -1,11 +1,8 @@
-//! Where a voyage's systems come from, and the rules for assembling them that
-//! every client and server shares: seeded candidates per region, charted list
-//! pages taking the place of the generated systems they are assigned to, and
-//! legacy pages with no cell star added as candidates of their own.
-use super::{Arrival, Field, Reply, Request, Wait, listed_origin_pc, page_star_id, seeded_arrival};
-use crate::galaxy::PC_METRES;
-use crate::galaxy::neighbourhood::{Candidate, REGION_PC, Region};
-use space_shared::{Galaxy, StarSystem};
+//! Where a voyage's systems come from, and the cache rules every client and
+//! server shares: seeded candidates per region and generated systems.
+use super::{Arrival, Reply, Request, Wait, seeded_arrival};
+use crate::galaxy::neighbourhood::{Candidate, Region};
+use space_shared::StarSystem;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicI64, Ordering};
 
@@ -40,54 +37,6 @@ impl Atlas for Blank {
     }
 }
 
-/// The list page a star ID names: a page assigned to that cell star, else a
-/// legacy page by its list key.
-pub fn listed_page<'a>(lists: &'a Galaxy, star: &str) -> Option<(&'a StarSystem, u32)> {
-    let assigned = lists.systems.iter().find_map(|system| {
-        let page = system.page_stars.iter().find(|s| s.id == star)?.page;
-        Some((system, page))
-    });
-    assigned.or_else(|| {
-        lists.systems.iter().find_map(|system| {
-            let page = system
-                .pages()
-                .into_iter()
-                .find(|page| page_star_id(system, *page) == star)?;
-            Some((system, page))
-        })
-    })
-}
-
-/// List pages with no cell star of their own, which seeds cannot find,
-/// whose entry range reaches into a region.
-pub fn legacy_candidates(region: Region, lists: &Galaxy) -> Vec<Candidate> {
-    let min = region.min_pc();
-    let mut found = Vec::new();
-    for system in &lists.systems {
-        for page in system.pages() {
-            if system.page_star(page).is_some() {
-                continue;
-            }
-            let candidate = legacy_candidate(system, page);
-            let (origin_pc, range_pc) = (candidate.position_pc, candidate.reach_pc);
-            if crate::search::engine::gap_sq(min, REGION_PC, origin_pc) < range_pc * range_pc {
-                found.push(candidate);
-            }
-        }
-    }
-    found
-}
-
-/// A list page with no cell star, as a candidate: where its list puts it,
-/// reaching as far as its exact entry range.
-fn legacy_candidate(system: &StarSystem, page: u32) -> Candidate {
-    Candidate {
-        id: page_star_id(system, page),
-        position_pc: listed_origin_pc(system, page),
-        reach_pc: super::range_m(&Field::new(system.clone(), page)) / PC_METRES,
-    }
-}
-
 /// A value kept in a `Cache`, with the round it was last used in.
 #[derive(Debug)]
 struct Kept<T> {
@@ -100,7 +49,7 @@ struct Kept<T> {
 /// recently used first, but never anything used in the current or previous
 /// round: however many craft are flying, none loses data it is using to
 /// another, so none waits for the same data again and again. Results are
-/// pure functions of seeds and lists, so what is dropped never changes a path.
+/// pure functions of seeds, so what is dropped never changes a path.
 #[derive(Debug, Default)]
 pub struct Cache {
     regions: HashMap<Region, Kept<Vec<Candidate>>>,
@@ -150,46 +99,20 @@ impl Cache {
         (self.regions.len(), self.arrivals.len())
     }
 
-    /// Answer a system wait from the lists, when a charted page takes the
-    /// generated system's place, or locate a legacy page, which seeds cannot.
-    /// Returns whether it did.
-    pub fn chart(&mut self, wait: &Wait, lists: &Galaxy) -> bool {
-        if let Wait::Star(id) = wait {
-            let Some((system, page)) =
-                listed_page(lists, id).filter(|(system, page)| system.page_star(*page).is_none())
-            else {
-                return false;
-            };
-            self.insert_star(id.clone(), Some(legacy_candidate(system, page)));
-            return true;
-        }
-        let Wait::System(candidate) = wait else {
-            return false;
-        };
-        let Some((system, page)) = listed_page(lists, &candidate.id) else {
-            return false;
-        };
-        let arrival = Arrival::new(Field::new(system.clone(), page), candidate.position_pc);
-        self.insert_arrival(candidate.id.clone(), arrival);
-        true
-    }
-
-    /// Store a worked-out reply to a wait, adding the lists' legacy pages to
-    /// a region's seeded candidates.
-    pub fn accept(&mut self, wait: &Wait, reply: Reply, lists: &Galaxy) {
+    /// Store a worked-out reply to a wait.
+    pub fn accept(&mut self, wait: &Wait, reply: Reply) {
         match (wait, reply) {
             (Wait::Region(region), Reply::Region { mut candidates }) => {
-                candidates.extend(legacy_candidates(*region, lists));
                 candidates.sort_by(|a, b| a.id.cmp(&b.id));
                 let kept = self.kept(candidates);
                 self.regions.insert(*region, kept);
                 let round = self.round;
                 evict(&mut self.regions, REGIONS, round);
             }
-            (Wait::System(candidate), Reply::System { system }) if !self.chart(wait, lists) => {
+            (Wait::System(candidate), Reply::System { system }) => {
                 self.insert_arrival(candidate.id.clone(), seeded_arrival(candidate, system));
             }
-            (Wait::Star(id), Reply::Star { candidate }) if !self.chart(wait, lists) => {
+            (Wait::Star(id), Reply::Star { candidate }) => {
                 self.insert_star(id.clone(), candidate);
             }
             _ => {}
@@ -233,43 +156,33 @@ fn evict<K: Clone + Ord + Eq + std::hash::Hash, T>(
 }
 
 /// A synchronous atlas for tools, tests and offline replay, with the same
-/// lists and cache rules as a live host. Never use its blocking `step` in a
+/// cache rules as a live host. Never use its blocking `step` in a
 /// live server tick: use `loading::Loader` and independent per-ship catch-up.
 pub struct Library {
     sky: crate::galaxy::cells::Sky,
     cache: Cache,
-    lists: Galaxy,
     threads: usize,
 }
 
 impl Default for Library {
     fn default() -> Self {
-        Self::new(Galaxy::default())
+        Self {
+            sky: crate::galaxy::cells::Sky::default(),
+            cache: Cache::default(),
+            threads: super::threads(),
+        }
     }
 }
 
 impl Library {
-    /// A library whose list pages take the place of generated systems.
-    pub fn new(lists: Galaxy) -> Self {
-        Self {
-            sky: crate::galaxy::cells::Sky::default(),
-            cache: Cache::default(),
-            lists,
-            threads: super::threads(),
-        }
-    }
-
     pub fn cache(&self) -> &Cache {
         &self.cache
     }
 
     /// Work out what a step waited for.
     pub fn supply(&mut self, wait: &Wait) {
-        if self.cache.chart(wait, &self.lists) {
-            return;
-        }
         let reply = Request::of(wait).answer(&mut self.sky, self.threads);
-        self.cache.accept(wait, reply, &self.lists);
+        self.cache.accept(wait, reply);
     }
 
     /// Where a page's frame is anchored; see `frame_origin_pc`.

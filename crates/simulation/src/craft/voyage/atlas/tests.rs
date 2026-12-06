@@ -1,4 +1,5 @@
 use super::*;
+use crate::craft::Field;
 
 fn empty_arrival(id: &str) -> Arrival {
     Arrival::new(
@@ -24,7 +25,6 @@ fn put_region(cache: &mut Cache, i: i64) {
         Reply::Region {
             candidates: Vec::new(),
         },
-        &Galaxy::default(),
     );
 }
 
@@ -75,7 +75,7 @@ fn idle_cache_is_bounded_and_reads_protect_recent_entries() {
 
 #[test]
 fn stars_are_located_from_seeds() {
-    let mut library = Library::new(Galaxy::default());
+    let mut library = Library::default();
     // A cell star is found from seeds, as regions list it.
     let star = crate::fixtures::single().id;
     library.supply(&Wait::Star(star.clone()));

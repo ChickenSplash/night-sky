@@ -321,7 +321,6 @@ fn list_content(
                     && let Some(action) = crate::ui::inspector::actions(
                         &result.object,
                         view.nav,
-                        &view.universe.0,
                         view.field,
                         view.craft,
                     )
@@ -343,15 +342,10 @@ fn detail(
     out: &mut Vec<UiCommand>,
 ) {
     let theme = &THEME;
-    let galaxy = &view.universe.0;
-    let position = crate::ui::inspector::position_ly(&result.object, view.nav, galaxy, view.field);
-    let info = browser.inspector.get(
-        &result.object,
-        galaxy,
-        position,
-        view.craft,
-        view.nav.system(galaxy),
-    );
+    let position = crate::ui::inspector::position_ly(&result.object, view.nav, view.field);
+    let info = browser
+        .inspector
+        .get(&result.object, position, view.craft, view.nav.system());
     kit::eyebrow(ui, theme, "Selected");
     let title = if info.title.is_empty() {
         &result.name
@@ -376,9 +370,8 @@ fn detail(
         let loaded = match &result.object {
             space_simulation::objects::ObjectRef::Planet { id } => view
                 .nav
-                .system(galaxy)
+                .system()
                 .into_iter()
-                .chain(galaxy.systems.iter())
                 .flat_map(|s| &s.planets)
                 .find(|p| p.id == *id),
             _ => None,
@@ -392,8 +385,7 @@ fn detail(
             );
         }
     }
-    let actions =
-        crate::ui::inspector::actions(&result.object, view.nav, galaxy, view.field, view.craft);
+    let actions = crate::ui::inspector::actions(&result.object, view.nav, view.field, view.craft);
     ui.horizontal_wrapped(|ui| {
         for (index, action) in actions.iter().enumerate() {
             let response = if index == 0 {
@@ -409,7 +401,6 @@ fn detail(
             space_simulation::objects::ObjectRef::Star { id }
             | space_simulation::objects::ObjectRef::Barycentre { id }
             | space_simulation::objects::ObjectRef::Planet { id }
-            | space_simulation::objects::ObjectRef::List { id }
             | space_simulation::objects::ObjectRef::Craft { id } => id.clone(),
             space_simulation::objects::ObjectRef::Galaxy => String::new(),
         };
@@ -420,13 +411,9 @@ fn detail(
             ui.ctx().copy_text(id);
         }
     });
-    let info = browser.inspector.get(
-        &result.object,
-        galaxy,
-        position,
-        view.craft,
-        view.nav.system(galaxy),
-    );
+    let info = browser
+        .inspector
+        .get(&result.object, position, view.craft, view.nav.system());
     let rows: Vec<(&str, String)> = info
         .rows()
         .map(|(label, value)| (label, value.to_owned()))

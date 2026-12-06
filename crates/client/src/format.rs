@@ -162,43 +162,6 @@ pub fn luminosity_text(solar: f64) -> String {
     }
 }
 
-/// Day, month and year of a Unix time in milliseconds (UTC).
-pub fn civil_date(ms: i64) -> (i64, &'static str, i64) {
-    const MONTHS: [&str; 12] = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
-    // Howard Hinnant's days-to-civil algorithm.
-    let z = ms.div_euclid(86_400_000) + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    (day, MONTHS[month as usize - 1], year)
-}
-
-pub fn due_short(ms: i64) -> String {
-    let days = (ms - now_ms()) as f64 / 86_400_000.0;
-    if days.abs() < 1.0 {
-        "Today".into()
-    } else if days < 0.0 {
-        format!("{:.0}d late", -days)
-    } else if days > 45.0 {
-        let (day, month, _) = civil_date(ms);
-        format!("{day} {month}")
-    } else {
-        format!("in {days:.0}d")
-    }
-}
-
-pub fn due_text(ms: i64) -> String {
-    let (day, month, year) = civil_date(ms);
-    format!("{day} {month} {year} · {}", due_short(ms).to_lowercase())
-}
-
 /// `17,012,345`.
 pub fn grouped(n: usize) -> String {
     let digits = n.to_string();
@@ -220,13 +183,6 @@ pub fn si(n: f64) -> String {
         n if n >= 1e3 => format!("{:.0}k", n / 1e3),
         n => format!("{n:.0}"),
     }
-}
-
-fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as i64
 }
 
 #[cfg(test)]

@@ -1,8 +1,8 @@
 //! Presentation layouts never modify orbital elements or simulation time.
-use crate::{Navigation, Selection};
+use crate::Navigation;
 use bevy::math::{DVec3, Quat};
-use space_shared::{Galaxy, Planet, StarSystem};
-use space_simulation::{AU_METRES, LY_METRES, SUN_RADIUS_METRES};
+use space_shared::{Planet, StarSystem};
+use space_simulation::{AU_METRES, SUN_RADIUS_METRES};
 
 /// Scene layout and preset framing, independent of camera tracking or free flight.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -11,7 +11,6 @@ pub enum PresentationMode {
     #[default]
     Simulation,
     Table,
-    Constellation,
 }
 
 /// Camera range that frames a page's stars and planets in simulation mode.
@@ -90,25 +89,15 @@ impl TableLayout {
 }
 
 impl Navigation {
-    /// Constellation pages are selections within one shared camera frame.
-    pub fn frame_page(&self, system: &StarSystem) -> u32 {
-        if self.presentation_mode == PresentationMode::Constellation {
-            system.first_page()
-        } else {
-            self.page
-        }
-    }
-
-    pub fn focus_selected(&mut self, lists: &Galaxy) {
+    pub fn focus_selected(&mut self) {
         let Some((page, radius_km)) = self
-            .system(lists)
-            .and_then(|s| s.planets.get(self.selected_planet(lists)?))
+            .system()
+            .and_then(|s| s.planets.get(self.selected_planet()?))
             .map(|planet| (planet.page(), planet.radius_km))
         else {
             return;
         };
         self.presentation_mode = PresentationMode::Simulation;
-        // A marker clicked mid page swap may belong to the page being wound away.
         self.page = page;
         self.rotation = Quat::from_rotation_y(0.3) * Quat::from_rotation_x(-0.85);
         self.following = true;
@@ -130,62 +119,26 @@ impl Navigation {
             (self.distance * 0.35).clamp(crate::scene::MIN_SPEED, crate::scene::MAX_SPEED);
     }
 
-    pub fn show_page(&mut self, page: u32, lists: &Galaxy) {
-        let Some(system) = self
-            .system(lists)
-            .filter(|system| system.pages().contains(&page))
-        else {
-            return;
-        };
-        if self.presentation_mode == PresentationMode::Constellation {
-            self.select(
-                crate::navigation::galaxy_nav::page_pick(system, page).map(Selection::Star),
-            );
-            self.page = page;
-            return;
-        }
-        let presentation_mode = self.presentation_mode;
-        self.page = page;
-        self.frame(lists);
-        self.presentation_mode = presentation_mode;
-    }
-
-    pub fn select_task(&mut self, list: usize, task: usize, lists: &Galaxy) {
-        let Some(planet) = lists.systems.get(list).and_then(|s| s.planets.get(task)) else {
-            return;
-        };
-        let presentation_mode = self.presentation_mode;
-        self.arrive(crate::Visit::List(list), planet.page(), lists);
-        self.presentation_mode = if presentation_mode == PresentationMode::Constellation {
-            PresentationMode::Table
-        } else {
-            presentation_mode
-        };
-        self.select(Some(Selection::planet(&lists.systems[list], task)));
-    }
-
-    pub fn preset(&mut self, presentation_mode: PresentationMode, lists: &Galaxy) {
+    pub fn preset(&mut self, presentation_mode: PresentationMode) {
         if self.visit.is_none() {
             return;
         }
         if presentation_mode == PresentationMode::Simulation {
-            self.frame(lists);
+            self.frame();
         } else {
             self.following = false;
             self.fly = true;
             self.presentation_mode = presentation_mode;
-            if presentation_mode != PresentationMode::Constellation
-                && self.selected_star().is_some()
-            {
+            if self.selected_star().is_some() {
                 self.selection = None;
             }
         }
     }
 
     /// Keep a presentation preset framed on the visited system as it changes.
-    pub fn fit_preset(&mut self, lists: &Galaxy) {
+    pub fn fit_preset(&mut self) {
         let Some((target, distance, top_down)) =
-            self.system(lists).and_then(|system| self.framing(system))
+            self.system().and_then(|system| self.framing(system))
         else {
             return;
         };
@@ -221,27 +174,6 @@ impl Navigation {
                     distance,
                     true,
                 ))
-            }
-            PresentationMode::Constellation => {
-                // One fixed frame for the entire list. Changing which star is
-                // selected must not re-centre or rotate the constellation.
-                let frame_page = self.frame_page(system);
-                let into_page = crate::scene::page_frame(system, frame_page).inverse();
-                let stars: Vec<_> = crate::scene::page_offsets(system, frame_page)
-                    .into_iter()
-                    .map(|offset| into_page * offset)
-                    .collect();
-                let (low, high) = stars.iter().fold(
-                    (DVec3::splat(f64::MAX), DVec3::splat(f64::MIN)),
-                    |(low, high), &p| (low.min(p), high.max(p)),
-                );
-                let target = (low + high) * 0.5;
-                let radius = stars
-                    .iter()
-                    .map(|p| (*p - target).length())
-                    .fold(0.0, f64::max)
-                    + LY_METRES;
-                Some((target, radius / 22.0_f64.to_radians().sin(), false))
             }
         }
     }

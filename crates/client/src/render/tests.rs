@@ -470,7 +470,7 @@ fn granules_follow_the_pressure_scale_height() {
         mass_solar,
         radius_solar,
         temperature_k,
-        ..space_simulation::demo_galaxy().systems[0].stars[0].clone()
+        ..space_simulation::fixtures::single().stars[0].clone()
     };
     let sun = granules(&star(1.0, 1.0, 5772.0));
     assert!((sun - 700.0).abs() < 1.0);

@@ -21,7 +21,7 @@ pub use orbit::{
     planet_period, planet_position, planet_state, position, position_at_eccentric_anomaly,
     star_positions, system_extent_au,
 };
-pub use seed::{plane_tilt, stable_hash, star_position};
+pub use seed::{plane_tilt, stable_hash, star_position, system_tilt};
 pub use star::{galactic_star, lifetime_gyr, luminosity, spectral_colour, spin_angle, star};
 pub use system::{
     Body, Class, EARTH_MASS_SOLAR, EARTH_RADIUS_KM, JUPITER_MASS_EARTH, PageStarError, Spheroid,

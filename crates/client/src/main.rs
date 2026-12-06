@@ -14,14 +14,10 @@ mod window;
 use bevy::prelude::*;
 use bevy_egui::{EguiPlugin, EguiPrimaryContextPass};
 use big_space::prelude::*;
-use space_shared::Galaxy;
-use space_simulation::demo_galaxy;
 use space_simulation::{AU_METRES, SimulationClock};
 
-pub use navigation::{Anchor, FOV_DEG, MAGNITUDE, Navigation, Selection, Visit};
+pub use navigation::{Anchor, FOV_DEG, MAGNITUDE, Navigation, Selection};
 
-#[derive(Resource)]
-pub struct Universe(pub Galaxy);
 #[derive(Resource, Default)]
 pub struct Clock(pub SimulationClock);
 
@@ -30,8 +26,8 @@ fn main() {
     let smoke_test = std::env::args().any(|arg| arg == "--smoke-test");
     let mut initial_nav = Navigation::default();
     if smoke_test {
-        // Its captures start in the first list's first system.
-        initial_nav.visit = Some(Visit::List(0));
+        // Its captures start in a pinned system near home.
+        devtools::smoke::jump(&mut initial_nav, false);
         initial_nav.distance = 20.0 * AU_METRES;
         initial_nav.move_speed = initial_nav.distance * 0.35;
     }
@@ -77,7 +73,6 @@ fn main() {
         auto_create_primary_context: false,
         ..default()
     })
-    .insert_resource(Universe(demo_galaxy()))
     .init_resource::<Clock>()
     .init_resource::<craft::Fleet>()
     .init_resource::<input::Bindings>()

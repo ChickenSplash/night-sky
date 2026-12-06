@@ -126,13 +126,12 @@ mod tests {
 
     #[test]
     fn main_facts_are_separated_from_model_details_and_bulk_gases_are_grouped() {
-        let galaxy = space_simulation::demo_galaxy();
-        for planet in galaxy.systems.iter().flat_map(|s| &s.planets) {
+        let systems = space_simulation::fixtures::all();
+        for planet in systems.iter().flat_map(|s| &s.planets) {
             let info = super::super::describe(
                 &ObjectRef::Planet {
                     id: planet.id.clone(),
                 },
-                &galaxy,
                 None,
                 Now::none(),
             );

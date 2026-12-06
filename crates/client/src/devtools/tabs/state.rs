@@ -3,19 +3,17 @@ use crate::format::speed_label;
 use crate::navigation::presentation::PresentationMode;
 use crate::scene::{CameraPose, CameraRig, CameraVelocity};
 use crate::ui::terminal;
-use crate::{Clock, Navigation, Selection, Universe, Visit};
+use crate::{Clock, Navigation, Selection};
 use bevy::prelude::*;
 use bevy_egui::egui;
 
 pub fn state(
     ui: &mut egui::Ui,
-    universe: &Universe,
     nav: &Navigation,
     clock: &Clock,
     (rig, pose, velocity): (&CameraRig, &CameraPose, &CameraVelocity),
     searches: &crate::search::Searches,
 ) {
-    let galaxy = &universe.0;
     let ly = |v: bevy::math::DVec3| {
         v.to_array()
             .map(|n| crate::format::signed_number(n, 3))
@@ -51,38 +49,21 @@ pub fn state(
         ],
     );
     terminal::heading(ui, "navigation");
-    let system = nav.system(galaxy);
-    let star = |system: Option<&space_shared::StarSystem>| {
-        system
-            .and_then(|s| s.page_star(nav.page))
-            .map(|star| crate::navigation::galaxy_nav::label(galaxy, &star.id))
-    };
+    let system = nav.system();
+    let star = |system: Option<&space_shared::StarSystem>| system.map(|s| s.name.clone());
     terminal::facts(
         ui,
         "debug-navigation",
         &[
             (
                 "trail",
-                crate::ui::breadcrumb::text(&crate::ui::breadcrumb::trail(nav, galaxy)),
+                crate::ui::breadcrumb::text(&crate::ui::breadcrumb::trail(nav)),
             ),
             (
                 "location",
-                star(nav.location(galaxy)).unwrap_or_else(|| "open space".into()),
+                star(nav.location()).unwrap_or_else(|| "open space".into()),
             ),
-            (
-                "list",
-                nav.list()
-                    .and_then(|i| galaxy.systems.get(i))
-                    .map_or("none".into(), |s| s.name.clone()),
-            ),
-            (
-                "anchor",
-                match &nav.visit {
-                    None => "home".into(),
-                    Some(Visit::List(_)) => star(system).unwrap_or_else(|| "?".into()),
-                    Some(Visit::Generated(s)) => s.name.clone(),
-                },
-            ),
+            ("anchor", star(system).unwrap_or_else(|| "home".into())),
             ("page", nav.page.to_string()),
             ("presentation mode", format!("{:?}", nav.presentation_mode)),
             (
@@ -91,7 +72,6 @@ pub fn state(
                     None => "none".into(),
                     Some(Selection::Star(star)) => format!("star {}", star.id),
                     Some(Selection::Galaxy) => "galaxy".into(),
-                    Some(Selection::List(id)) => format!("list {id}"),
                     Some(Selection::Planet(id)) => format!("planet {id}"),
                     Some(Selection::Craft(id)) => format!("craft {id}"),
                     Some(Selection::Barycentre(id)) => format!("barycentre {id}"),

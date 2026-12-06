@@ -214,10 +214,10 @@ mod tests {
 
     #[test]
     fn generated_air_and_reference_levels_are_visible_without_shader_inputs() {
-        let galaxy = space_simulation::demo_galaxy();
+        let systems = space_simulation::fixtures::all();
         let mut surface = false;
         let mut envelope = false;
-        for planet in galaxy.systems.iter().flat_map(|system| &system.planets) {
+        for planet in systems.iter().flat_map(|system| &system.planets) {
             let Some(environment) = &planet.environment else {
                 panic!("missing environment");
             };

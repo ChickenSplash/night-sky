@@ -10,14 +10,12 @@ use crate::{
 };
 use bevy::{math::DVec3, prelude::*};
 use bevy_egui::egui;
-use space_shared::Galaxy;
 
 /// Captions, labels, hover rings and clicks on the 3D view itself.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn canvas_overlay(
     ctx: &egui::Context,
     rect: egui::Rect,
-    galaxy: &Galaxy,
     nav: &Navigation,
     markers: &Markers,
     rig: &CameraRig,
@@ -26,17 +24,6 @@ pub(super) fn canvas_overlay(
     velocity: &CameraVelocity,
     out: &mut Vec<UiCommand>,
 ) {
-    if galaxy.systems.is_empty() {
-        egui::Area::new(egui::Id::new("loading-state"))
-            .fixed_pos(rect.center() - egui::vec2(160.0, 45.0))
-            .show(ctx, |ui| {
-                ui.set_width(320.0);
-                ui.spinner();
-                ui.heading("Loading your universe");
-                ui.label(&galaxy.source);
-                ui.label("Systems appear as each list finishes loading.");
-            });
-    }
     let mut painter = ctx
         .layer_painter(egui::LayerId::new(
             egui::Order::Background,
@@ -63,8 +50,8 @@ pub(super) fn canvas_overlay(
         .input(|i| i.pointer.interact_pos())
         .filter(|_| !pointer_captured(ctx));
     let mut click = pointer.is_some() && ctx.input(|i| i.pointer.primary_clicked());
-    let system = nav.system(galaxy);
-    let selected = |object: &Marked| selected(nav, galaxy, system, object);
+    let system = nav.system();
+    let selected = |object: &Marked| selected(nav, system, object);
     // A loaded system's star or pair is ringed by its own marker instead.
     let marked = markers.0.iter().any(|marker| {
         matches!(marker.object, Marked::Star(_) | Marked::Barycentre(_)) && selected(&marker.object)
@@ -79,7 +66,7 @@ pub(super) fn canvas_overlay(
             painter.text(
                 point + egui::vec2(16.0, -8.0),
                 egui::Align2::LEFT_CENTER,
-                crate::navigation::galaxy_nav::label(galaxy, &star.id),
+                space_simulation::galaxy::cells::catalogue_name(&star.id),
                 egui::FontId::proportional(12.0),
                 ACCENT,
             );
@@ -240,8 +227,8 @@ fn centre(marker: &Marker, scale: f32) -> egui::Pos2 {
 
 /// Which markers are shown. A marker is hidden near a shown one of higher
 /// rank, and a pair's cross near an outer pair's, which `barycentres_on`
-/// lists after it. The `selected` ones are always shown, and the table and
-/// constellation views, made to show every body, hide none.
+/// lists after it. The `selected` ones are always shown, and the table view,
+/// made to show every body, hides none.
 pub(super) fn shown(
     markers: &[Marker],
     selected: &[bool],
@@ -298,13 +285,12 @@ pub(super) fn under_pointer(
 /// as a whole selects its outermost barycentre.
 pub(super) fn selected(
     nav: &Navigation,
-    galaxy: &Galaxy,
     system: Option<&space_shared::StarSystem>,
     object: &Marked,
 ) -> bool {
     let star = nav.selected_star().map(|star| star.id.as_str());
     match object {
-        Marked::Planet(index) => nav.selected_planet(galaxy) == Some(*index),
+        Marked::Planet(index) => nav.selected_planet() == Some(*index),
         Marked::Craft(id) => nav.selected_craft() == Some(id.as_str()),
         Marked::Star(id) => star == Some(id.as_str()),
         Marked::Barycentre(id) => {

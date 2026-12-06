@@ -10,7 +10,7 @@ use crate::navigation::presentation::PresentationMode;
 use crate::render::atmosphere::{AtmosphereChange, AtmosphereTuning, Preset};
 use crate::render::debug::RenderDebug;
 use crate::scene::CameraRig;
-use crate::{Clock, Navigation, Selection, Universe};
+use crate::{Clock, Navigation, Selection};
 use bevy::{
     diagnostic::DiagnosticsStore, math::DVec3, platform::time::Instant, prelude::*,
     window::PrimaryWindow,
@@ -176,14 +176,14 @@ fn apply(
     case: Case,
     planet: &str,
     (nav, rig): (&mut Navigation, &mut CameraRig),
-    (universe, clock): (&Universe, &Clock),
+    clock: &Clock,
     (tuning, debug): (&mut AtmosphereTuning, &mut RenderDebug),
 ) -> Result<(), String> {
     let lost = || "The planet is no longer selected".to_string();
     if nav.selection != Some(Selection::Planet(planet.to_owned())) {
         return Err(lost());
     }
-    let system = nav.system(&universe.0).ok_or_else(lost)?;
+    let system = nav.system().ok_or_else(lost)?;
     let body = system
         .planets
         .iter()
@@ -258,13 +258,13 @@ fn restore(
 pub fn run(
     mut test: ResMut<AtmosphereTest>,
     place: (ResMut<Navigation>, ResMut<CameraRig>),
-    scene: (Res<Universe>, ResMut<Clock>, Res<Time>),
+    scene: (ResMut<Clock>, Res<Time>),
     air: (ResMut<AtmosphereTuning>, ResMut<RenderDebug>),
     diagnostics: Option<Res<DiagnosticsStore>>,
     window: Query<&Window, With<PrimaryWindow>>,
 ) {
     let (mut nav, mut rig) = place;
-    let (universe, mut clock, time) = scene;
+    let (mut clock, time) = scene;
     let (mut tuning, mut debug) = air;
     match &mut *test {
         AtmosphereTest::Requested => {
@@ -283,7 +283,7 @@ pub fn run(
                 cases[0],
                 &planet,
                 (&mut nav, &mut rig),
-                (&universe, &clock),
+                &clock,
                 (&mut tuning, &mut debug),
             );
             *test = match applied {
@@ -340,7 +340,7 @@ pub fn run(
                     next,
                     &run.planet,
                     (&mut nav, &mut rig),
-                    (&universe, &clock),
+                    &clock,
                     (&mut tuning, &mut debug),
                 ) {
                     restore(&run.saved, &mut clock, &mut tuning, &mut debug);
@@ -349,9 +349,9 @@ pub fn run(
                 return;
             }
             restore(&run.saved, &mut clock, &mut tuning, &mut debug);
-            nav.focus_selected(&universe.0);
+            nav.focus_selected();
             let radius_km = nav
-                .system(&universe.0)
+                .system()
                 .and_then(|system| system.planets.iter().find(|p| p.id == run.planet))
                 .map_or(0.0, |planet| planet.radius_km);
             let results = AtmosphereResults {
