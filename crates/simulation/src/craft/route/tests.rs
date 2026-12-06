@@ -16,6 +16,9 @@ fn star(letter: &str, mass_solar: f64) -> Star {
         colour: [255; 3],
         spin: Default::default(),
         component: letter.into(),
+        age_gyr: 4.6,
+        stage: space_shared::StarStage::MainSequence,
+        metallicity: 0.0,
     }
 }
 

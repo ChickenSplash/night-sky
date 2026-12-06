@@ -115,16 +115,39 @@ impl Component {
     pub(crate) fn age_between(self, rng: &mut Rng, young: f64, old: f64) -> f64 {
         let (low, high) = (self.age_cdf(young), self.age_cdf(old));
         let target = low + rng.unit() * (high - low);
-        let (mut young, mut old) = (young, old.min(self.oldest()));
-        for _ in 0..60 {
-            let mid = 0.5 * (young + old);
-            if self.age_cdf(mid) < target {
-                young = mid;
-            } else {
-                old = mid;
+        self.age_at(target, young, old.min(self.oldest()))
+    }
+
+    /// The age at which `age_cdf` reaches `target`, within (young, old). The
+    /// history is bursts of constant rate, so the CDF is piecewise linear
+    /// between burst edges and inverts exactly on its segment.
+    pub(crate) fn age_at(self, target: f64, young: f64, old: f64) -> f64 {
+        let history = self.history();
+        let mut edges = [0.0; 8];
+        let mut n = 0;
+        for &(_, a, b) in history {
+            for edge in [a, b] {
+                if edge > young && edge < old && n < edges.len() {
+                    edges[n] = edge;
+                    n += 1;
+                }
             }
         }
-        0.5 * (young + old)
+        let edges = &mut edges[..n];
+        edges.sort_by(f64::total_cmp);
+        let mut lo = young;
+        for &hi in edges.iter().chain(std::iter::once(&old)) {
+            let (c0, c1) = (self.age_cdf(lo), self.age_cdf(hi));
+            if target <= c1 {
+                return if c1 > c0 {
+                    lo + (target - c0) / (c1 - c0) * (hi - lo)
+                } else {
+                    lo
+                };
+            }
+            lo = hi;
+        }
+        old
     }
 
     fn oldest(self) -> f64 {

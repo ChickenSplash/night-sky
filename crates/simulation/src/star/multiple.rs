@@ -124,9 +124,8 @@ fn separation_au(rng: &mut Rng, mass: f64) -> f64 {
 /// A companion as it is today.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
-    Main {
-        mass: f64,
-    },
+    /// On its track, at the system's age.
+    Main { mass: f64, age: f64 },
     WhiteDwarf {
         progenitor: f64,
         mass: f64,
@@ -146,28 +145,28 @@ pub(crate) struct Companion {
 impl Kind {
     fn mass(self) -> f64 {
         match self {
-            Kind::Main { mass } | Kind::WhiteDwarf { mass, .. } => mass,
+            Kind::Main { mass, .. } | Kind::WhiteDwarf { mass, .. } => mass,
         }
     }
 
     /// Radius in solar radii, as the star built from it has.
     fn radius(self) -> f64 {
         match self {
-            Kind::Main { mass } => star::main_sequence_radius(mass),
+            Kind::Main { mass, age } => star::tracks::point(mass, age).radius,
             Kind::WhiteDwarf { mass, .. } => star::white_dwarf_radius(mass),
         }
     }
 
     fn birth_mass(self) -> f64 {
         match self {
-            Kind::Main { mass } => mass,
+            Kind::Main { mass, .. } => mass,
             Kind::WhiteDwarf { progenitor, .. } => progenitor,
         }
     }
 
     fn luminosity(self) -> f64 {
         match self {
-            Kind::Main { mass } => star::luminosity(mass),
+            Kind::Main { mass, age } => star::tracks::point(mass, age).luminosity,
             Kind::WhiteDwarf { mass, kelvin, .. } => {
                 star::surface_light(star::white_dwarf_radius(mass), kelvin)
             }
@@ -211,7 +210,7 @@ impl Primary {
 fn evolve(rng: &mut Rng, mass: f64, age: f64) -> Option<Kind> {
     let life = lifetime_gyr(mass);
     if age < life {
-        Some(Kind::Main { mass })
+        Some(Kind::Main { mass, age })
     } else if age < life * (1.0 + GIANT_SHARE) || mass >= WHITE_DWARF_LIMIT {
         // A giant would outshine the primary; a neutron star or black hole is
         // not a star.
@@ -637,11 +636,7 @@ fn hierarchy(
     for (index, companion) in companions.iter().enumerate() {
         let id = member_id(key, &((b'B' + index as u8) as char).to_string());
         stars.push(match companion.kind {
-            Kind::Main { mass } => {
-                let kelvin =
-                    star::temperature(star::luminosity(mass), star::main_sequence_radius(mass));
-                star::main_sequence(&id, streams.stars(), kelvin, mass)
-            }
+            Kind::Main { mass, age } => star::main_sequence(&id, streams.stars(), mass, age),
             Kind::WhiteDwarf {
                 progenitor,
                 mass,
@@ -802,6 +797,26 @@ pub fn designation(name: &str, host_letters: &str, index: usize) -> String {
 /// The stars, pairs and planets of a system around this primary, continuing
 /// its draws. `stars`, if given, draws the companions' details apart from what
 /// sets their light, as tiered stars do.
+/// A system's age, the one its companions are drawn at, and its [Fe/H].
+pub(crate) fn dates(key: &str, formed: &Formation, origin: Origin, draws: &Rng) -> (f64, f64) {
+    let primary = Primary::of(formed, origin);
+    let age = system_age(
+        &mut draws.clone(),
+        &primary,
+        &mut Rng::new(&format!("{key}:age")),
+    );
+    let metallicity = crate::system::system_metallicity(key, origin.component, age);
+    (age, metallicity)
+}
+
+/// Every star carries its system's age and metallicity.
+fn date(stars: &mut [Formation], (age, metallicity): (f64, f64)) {
+    for formed in stars {
+        formed.star.age_gyr = age;
+        formed.star.metallicity = metallicity;
+    }
+}
+
 pub(crate) fn assemble(
     key: &str,
     formed: Formation,
@@ -810,14 +825,11 @@ pub(crate) fn assemble(
     stars: Option<&mut Rng>,
 ) -> Bodies {
     let primary = Primary::of(&formed, origin);
-    let age = system_age(
-        &mut draws.clone(),
-        &primary,
-        &mut Rng::new(&format!("{key}:age")),
-    );
+    let (age, metallicity) = dates(key, &formed, origin, draws);
     let companions = companions(draws, &primary);
     let mut streams = Streams { draws, stars };
-    let system = hierarchy(key, &mut streams, formed, &origin, &companions);
+    let mut system = hierarchy(key, &mut streams, formed, &origin, &companions);
+    date(&mut system.stars, (age, metallicity));
     let draws = streams.draws;
     let mut found = Vec::new();
     hosts(
@@ -847,7 +859,7 @@ pub(crate) fn assemble(
         };
         let birth = crate::system::Birth {
             component: origin.component,
-            age_gyr: age,
+            metallicity,
         };
         let bodies = system_within(&host_id, &formed, host.outer_au, &birth);
         planets.extend(bodies.into_iter().enumerate().map(|(index, body)| Hosted {
@@ -878,9 +890,11 @@ pub(crate) fn stars_only(
     stars: Option<&mut Rng>,
 ) -> (Vec<Star>, Vec<Barycentre>) {
     let primary = Primary::of(&formed, origin);
+    let dated = dates(key, &formed, origin, draws);
     let companions = companions(draws, &primary);
     let mut streams = Streams { draws, stars };
-    let system = hierarchy(key, &mut streams, formed, &origin, &companions);
+    let mut system = hierarchy(key, &mut streams, formed, &origin, &companions);
+    date(&mut system.stars, dated);
     let barycentres = system.barycentres(key);
     (
         system.stars.into_iter().map(|f| f.star).collect(),
@@ -962,13 +976,17 @@ pub(crate) fn companion_light(draws: &mut Rng, primary: &Primary) -> (f64, f64) 
 mod tests {
     use super::*;
 
+    /// Primaries drawn without an age (tiered giants and white dwarfs) take
+    /// one from their track's lifetime; red dwarfs from their component.
     #[test]
-    fn ageless_draw_endpoints_are_not_limited_to_galactic_thirteen_gyr() {
+    fn ageless_draws_follow_track_lifetimes() {
         let mut rng = Rng::new("coverage:age-endpoints");
-        for (stage, birth_mass, kelvin, expected_ceiling) in [
-            (Stage::Main, 0.08, 2600.0, 10.0),
-            (Stage::Giant, 0.9, 3500.0, 14.4),
-            (Stage::WhiteDwarf, 1.0, 4500.0, 18.3),
+        let life = star::lifetime_gyr(1.0);
+        assert!((10.0..13.0).contains(&life), "{life}");
+        for (stage, birth_mass, kelvin) in [
+            (Stage::Main, 0.08, 2600.0),
+            (Stage::Giant, 1.0, 3500.0),
+            (Stage::WhiteDwarf, 1.0, 4500.0),
         ] {
             let primary = Primary {
                 origin: Origin {
@@ -984,22 +1002,29 @@ mod tests {
             };
             for _ in 0..64 {
                 let age = primary.age(&mut rng);
-                assert!(age >= 0.0 && age < expected_ceiling);
-                if stage != Stage::Main {
-                    assert!(age > 13.0);
+                match stage {
+                    // The thin disc's oldest stars are 10 billion years old.
+                    Stage::Main => assert!((0.0..10.0).contains(&age), "{age}"),
+                    Stage::Giant => assert!(life <= age && age < life * (1.0 + GIANT_SHARE)),
+                    Stage::WhiteDwarf => {
+                        let expected = life * (1.0 + GIANT_SHARE) + star::cooling_gyr(kelvin);
+                        assert!((age - expected).abs() < 1e-9, "{age} {expected}");
+                    }
                 }
             }
         }
-        assert!(star::lifetime_gyr(0.9) * (1.0 + GIANT_SHARE) < 14.4);
-        assert!(11.0 + star::cooling_gyr(4500.0) < 18.3);
     }
+
     use crate::galaxy::Component;
 
     #[test]
     fn post_widening_hierarchies_have_a_finite_spatial_bound() {
         let mut hierarchy = Hierarchy::of(Vec::new(), [(1.0, 1.0), (0.5, 0.5)].into_iter());
         let companion = Companion {
-            kind: Kind::Main { mass: 0.5 },
+            kind: Kind::Main {
+                mass: 0.5,
+                age: 4.6,
+            },
             luminosity: 0.1,
             separation_au: MAX_STELLAR_SEPARATION_AU * 2.0,
             eccentricity: 0.5,

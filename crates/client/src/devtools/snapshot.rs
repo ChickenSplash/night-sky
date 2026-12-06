@@ -111,6 +111,7 @@ pub(super) fn publish(
             })
         })
         .collect();
+    let (tier_draws, tier_rejected) = space_simulation::galaxy::population::rejections();
     let state = json!({
         "schema_version": 1,
         "system": nav.system().map(|system| system.id.as_str()),
@@ -141,6 +142,7 @@ pub(super) fn publish(
         },
         "fov_deg": nav.fov_deg, "magnitude": nav.magnitude,
         "stream": metrics.caption, "stream_stars": field.stars,
+        "tier_rejections": {"draws": tier_draws, "rejected": tier_rejected},
         "camera": {
             "placed": rig.placed(), "position_pc": position_pc,
             "rotation_xyzw": rig.rotation().to_array(), "flying": rig.flying(),

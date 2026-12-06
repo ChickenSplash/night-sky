@@ -9,7 +9,7 @@ fn formation_starts_with_validated_fallback_and_projects_its_geometry() {
         let (formed, _, _) = galactic(&key, Component::ThinDisc);
         let birth = Birth {
             component: Component::ThinDisc,
-            age_gyr: 4.5,
+            metallicity: 0.0,
         };
         for (index, body) in system_within(&key, &formed, f64::INFINITY, &birth)
             .iter()

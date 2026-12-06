@@ -46,6 +46,29 @@ pub struct Star {
     /// Letter within a multiple system, such as "B"; empty for a single star.
     #[serde(default)]
     pub component: String,
+    /// The system's age, in billions of years.
+    #[serde(default)]
+    pub age_gyr: f64,
+    #[serde(default)]
+    pub stage: StarStage,
+    /// The system's heavy elements relative to the Sun, [Fe/H] in dex.
+    #[serde(default)]
+    pub metallicity: f64,
+}
+
+/// Where a star is in its life.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StarStage {
+    /// Still contracting onto the main sequence.
+    PreMainSequence,
+    #[default]
+    MainSequence,
+    /// Core hydrogen exhausted, before the giant branch.
+    Subgiant,
+    Giant,
+    Supergiant,
+    WhiteDwarf,
 }
 
 /// Two members of a multiple system orbiting their shared centre of mass. A

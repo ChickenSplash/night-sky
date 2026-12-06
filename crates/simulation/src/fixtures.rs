@@ -28,7 +28,7 @@ const SINGLE: Fixture = Fixture {
 /// A multiple system whose planets orbit more than one host.
 const MULTIPLE: Fixture = Fixture {
     name: "multiple",
-    pinned: "gf008000002.2.1",
+    pinned: "g78040000011.2.7",
     wants: |s| {
         let mut hosts: Vec<&str> = s.planets.iter().map(|p| p.host.as_str()).collect();
         hosts.dedup();
@@ -40,7 +40,7 @@ const MULTIPLE: Fixture = Fixture {
 /// round it for a ship's orbit.
 const AIRLESS: Fixture = Fixture {
     name: "airless",
-    pinned: "g3c020000008a.2.0",
+    pinned: "g1e01000000.2.212",
     wants: |s| {
         let air = |p: &space_shared::Planet| p.environment.as_ref().map(|e| e.atmosphere.is_some());
         s.stars.len() == 1

@@ -201,10 +201,16 @@ fn gravity_is_finite_and_continuous_inside_a_body() {
     assert_eq!(a(0.0), 0.0);
 }
 
-/// A planet of a single star, with its system's field.
+/// A planet of a single star, with its system's field: the one with most
+/// room round it, in its own radii, so its star's tide stays small.
 fn planet_field() -> (Field, Planet) {
     let system = crate::fixtures::single();
-    let planet = system.planets.iter().find(|p| p.mass_earth > 0.5).unwrap();
+    let room = |p: &Planet| crate::craft::planet_reach_m(&system, p) / (p.radius_km * 1000.0);
+    let planet = system
+        .planets
+        .iter()
+        .max_by(|a, b| room(a).total_cmp(&room(b)))
+        .unwrap();
     (Field::new(system.clone()), planet.clone())
 }
 

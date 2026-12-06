@@ -155,9 +155,12 @@ fn generated_system_is_stable() {
     let (cell, star) = events
         .into_iter()
         .find_map(|event| match event {
-            space_simulation::galaxy::stream::Event::Loaded(c) => {
-                c.stars.first().copied().map(|s| (c.cell, s))
-            }
+            // The first star with planets.
+            space_simulation::galaxy::stream::Event::Loaded(c) => c
+                .stars
+                .iter()
+                .find(|s| space_simulation::planet_count(&s.id(c.cell)).unwrap_or(0) > 0)
+                .map(|s| (c.cell, *s)),
             _ => None,
         })
         .expect("nearby star");

@@ -22,7 +22,7 @@ use std::f64::consts::{PI, TAU};
 #[cfg(test)]
 mod calibration;
 mod materials;
-pub(crate) use materials::Birth;
+pub(crate) use materials::{Birth, system_metallicity};
 pub(crate) mod retention;
 use super::composition::Budget;
 #[cfg(test)]

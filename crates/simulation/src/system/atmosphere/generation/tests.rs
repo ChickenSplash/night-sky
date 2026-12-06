@@ -27,6 +27,9 @@ fn star(id: &str, mass: f64, luminosity: f64) -> Star {
         colour: [255; 3],
         spin: Spin::default(),
         component: String::new(),
+        age_gyr: 4.6,
+        stage: space_shared::StarStage::MainSequence,
+        metallicity: 0.0,
     }
 }
 

@@ -87,11 +87,12 @@ pub const MAX_SECONDARY: f64 = 0.003;
 /// The smallest body counted as a planet, in Earth masses (about Pluto).
 pub const LIGHTEST_PLANET_EARTH: f64 = 0.0022;
 
-/// When and where a system was born, which sets its metallicity.
+/// Where a system was born, and its heavy elements.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Birth {
     pub component: Component,
-    pub age_gyr: f64,
+    /// [Fe/H] in dex, the system's, from `system_metallicity`.
+    pub metallicity: f64,
 }
 
 /// One host's planet-forming disc: what all its planets share.
@@ -116,8 +117,8 @@ pub(crate) struct Disc {
 /// Mean and spread of heavy elements relative to the Sun, as a logarithm
 /// ([Fe/H]), where and when a star formed. Rounded trends
 /// from Galactic surveys, not a chemical-evolution model.
-fn metallicity(birth: &Birth) -> (f64, f64) {
-    let (mean, spread) = match birth.component {
+fn metallicity(component: Component, age_gyr: f64) -> (f64, f64) {
+    let (mean, spread) = match component {
         Component::Nucleus | Component::NuclearDisc => (0.15, 0.3),
         Component::Bulge => (0.0, 0.4),
         Component::Arms => (0.05, 0.15),
@@ -126,7 +127,15 @@ fn metallicity(birth: &Birth) -> (f64, f64) {
         Component::Halo => (-1.5, 0.5),
     };
     // Within a component, older stars formed from less enriched gas.
-    (mean - 0.03 * (birth.age_gyr - 4.5).clamp(-4.5, 8.0), spread)
+    (mean - 0.03 * (age_gyr - 4.5).clamp(-4.5, 8.0), spread)
+}
+
+/// A system's [Fe/H], in dex: drawn once from its `{key}:metallicity` seed,
+/// where and when it formed, and shared by all its stars and discs.
+pub(crate) fn system_metallicity(key: &str, component: Component, age_gyr: f64) -> f64 {
+    let (mean, spread) = metallicity(component, age_gyr);
+    let mut rng = Rng::new(&format!("{key}:metallicity"));
+    (mean + spread * rng.normal()).clamp(-2.5, 0.5)
 }
 
 impl Disc {
@@ -150,8 +159,7 @@ impl Disc {
         // Heavier stars' discs disperse sooner.
         let lifetime_myr =
             rng.log_range(DISC_LIFETIME_MYR[0], DISC_LIFETIME_MYR[1]) / host_mass.max(1.0);
-        let (mean, spread) = metallicity(birth);
-        let metallicity_dex = (mean + spread * rng.normal()).clamp(-2.5, 0.5);
+        let metallicity_dex = birth.metallicity;
         let host = host_mass.min(SOLIDS_HOST_CAP_SOLAR);
         let base = SOLIDS_EARTH * 10f64.powf(SOLIDS_SCATTER_DEX * rng.normal());
         let inner_share = rng.range(INNER_SHARE[0], INNER_SHARE[1]);
@@ -585,12 +593,15 @@ mod tests {
     fn discs_scale_with_host_mass_and_metallicity_and_nothing_forms_from_scraps() {
         // Median solids beyond and inside the snow line.
         let median = |host_mass: f64, component: Component| {
-            let birth = Birth {
-                component,
-                age_gyr: 4.5,
-            };
             let discs: Vec<_> = (0..400)
-                .map(|n| Disc::draw(&format!("disc:{n}"), host_mass, 2.7, &birth))
+                .map(|n| {
+                    let key = format!("disc:{n}");
+                    let birth = Birth {
+                        component,
+                        metallicity: system_metallicity(&key, component, 4.5),
+                    };
+                    Disc::draw(&key, host_mass, 2.7, &birth)
+                })
                 .collect();
             let middle = |mut v: Vec<f64>| {
                 v.sort_by(f64::total_cmp);
@@ -628,7 +639,7 @@ mod tests {
     fn metal_shares_follow_the_host_with_rare_outliers() {
         let birth = |component| Birth {
             component,
-            age_gyr: 4.5,
+            metallicity: metallicity(component, 4.5).0,
         };
         // Metal share of rock for many planets at one distance round one disc.
         let shares = |disc: &Disc, x: f64| -> Vec<f64> {

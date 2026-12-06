@@ -135,7 +135,17 @@ fn dense_split_search_shrinks_its_margin_and_keeps_nearby_systems() {
 
 #[test]
 fn a_split_system_is_its_stars_where_their_bodies_are_drawn() {
-    let id = "g2e4960.3.6000";
+    // The nearest triple whose third star is over a thousand AU out.
+    let found = space_simulation::fixtures::nearest(5_000)
+        .into_iter()
+        .find(|id| {
+            space_simulation::system_stars(id).is_some_and(|(stars, pairs)| {
+                stars.len() == 3
+                    && space_simulation::star::multiple::widest_separation_au(&pairs) > 1_000.0
+            })
+        })
+        .expect("a wide triple near home");
+    let id = found.as_str();
     let (system, plane) = split_system(id);
     assert_eq!(system.stars.len(), 3);
     // The same plane as the system when it is visited.
