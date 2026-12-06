@@ -491,4 +491,6 @@ impl Loader {
 }
 
 #[cfg(test)]
+mod probe;
+#[cfg(test)]
 mod tests;
