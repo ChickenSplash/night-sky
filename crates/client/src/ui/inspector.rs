@@ -204,6 +204,8 @@ fn describe_with(
                         "Luminosity",
                         format!("{} solar", luminosity_text(star.luminosity_solar)),
                     );
+                    info.fact("Age", format!("{} billion years", number(star.age_gyr, 2)));
+                    info.fact("Metallicity", format!("[Fe/H] {:+.2}", star.metallicity));
                     info.fact("Rotation", rotation_text(star.spin.period_hours));
                     info.fact("Axial tilt", crate::format::tilt_text(star.spin.tilt_rad));
                     if let Some(pair) = system.pair_of(&star.id) {

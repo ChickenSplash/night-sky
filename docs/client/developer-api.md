@@ -116,6 +116,10 @@ enables the override; `ns atmosphere enabled=false` restores generated air.
 Quality-only changes do not enable it. These settings are not the generated
 physical atmosphere shown in the inspector.
 
+`/state/tier_rejections` has `draws` and `rejected`: points drawn for stars on
+their track since start-up, and those rejected for leaving their brightness
+tier (see [tier rejections](devtools.md#tier-rejections)).
+
 `/state/planet_results` exposes the displayed system's authoritative records,
 revision/provenance, validated boundary geometry and validity.
 

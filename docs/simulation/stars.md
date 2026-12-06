@@ -22,8 +22,9 @@ temperature bands to assign labels:
 | M | 2,600 to 3,700 K | Red dwarf, orange in realistic rendering |
 
 Within a class, a digit runs from 0 at the hot end to 9 at the cool end.
-The trailing luminosity class separates **V** (main sequence), **III** (giant)
-and **I** (supergiant). For example, `G2 V` means a relatively hot G-class
+The trailing luminosity class separates **V** (main sequence, and young stars
+still contracting onto it), **IV** (subgiant), **III** (giant) and **I**
+(supergiant). For example, `G2 V` means a relatively hot G-class
 main-sequence star, not a giant. These are temperature-based approximations,
 not classifications computed from simulated absorption spectra.
 
@@ -49,31 +50,19 @@ high-mass ones: the number per mass interval scales as $M^{-1.3}$ below
 range is 0.08 to 100 solar masses. A region's formation history supplies the
 age, which is why old halo populations and young arms look different.
 
-For main-sequence stars, mass determines radius and luminosity, then temperature
-follows the Stefan–Boltzmann relation. In solar units, the implemented fits are:
+A star on its track (contracting onto the main sequence, on it, or a subgiant)
+takes its luminosity and radius from published evolutionary tracks by birth
+mass and age (see [evolutionary tracks](#evolutionary-tracks)); temperature
+follows from the Stefan–Boltzmann relation, $T = 5772\,\mathrm{K}\,(L/R^2)^{1/4}$,
+and the spectral type, its label and its spin are read off the temperature.
+A one-solar-mass star at 4.57 billion years has 1.08 solar luminosities, 1.02
+solar radii and 5,840 K; at half a solar mass and the same age, 0.038 solar
+luminosities, 0.48 solar radii and 3,690 K.
 
-$$
-R = M^{0.8}, \qquad
-L = \begin{cases}
-0.43^{1.7} M^{2.3} & M < 0.43 \\
-M^4 & 0.43 \le M < 2 \\
-\sqrt{2} M^{3.5} & M \ge 2
-\end{cases}
-$$
-
-$$
-T = 5772\,\mathrm{K}\,(L/R^2)^{1/4}
-$$
-
-A one-solar-mass star therefore has one solar radius, one solar luminosity and
-5,772 K in these fits. At half a solar mass, the radius is about 0.57 solar
-radii, luminosity about 0.063 solar luminosities, and temperature about 3,800 K:
-less massive stars are not merely smaller copies with the same brightness.
-
-The approximate main-sequence lifetime is $10 M^{-2.5}$ billion years, with a
-minimum of 0.003 billion years. Ages below that lifetime produce a main-sequence
-star; the next 10% of the lifetime is assigned a giant/supergiant phase. Older
-births below 8 solar masses leave white dwarfs. More massive expired births
+A star leaves its track at the track's end: about 11.5 billion years for one
+solar mass, 5.0 for 1.25, and never for red dwarfs, whose tracks outlast the
+galaxy. The next 10% of that lifetime is assigned a giant/supergiant phase.
+Older births below 8 solar masses leave white dwarfs. More massive expired births
 would leave neutron stars or black holes and are redrawn rather than represented.
 Giant radii/temperatures are drawn from simplified branch ranges; white dwarfs
 use an approximate remnant mass, mass-dependent radius and cooling law.
@@ -82,12 +71,59 @@ use an approximate remnant mass, mass-dependent radius and cooling law.
 simulation clock.** Advancing time moves orbits and spins; it does not age stars,
 turn them into giants, trigger supernovae or cool white dwarfs during a session.
 
+## Evolutionary tracks
+
+The table (`crates/simulation/resources/stellar-tracks.bin`, read by
+`star/tracks.rs`) is a regular grid of log luminosity and log radius over
+log birth mass (0.0005 to 1.25 solar masses, 341 steps) and log age (1 million
+to 15 billion years, 210 steps), with each node's phase and each mass's track
+end. `scripts/prepare-stellar-tracks.py` builds it from two published sets,
+both at solar metallicity and both under CC BY 4.0:
+
+| Masses | Source |
+| --- | --- |
+| 0.0005 to 0.08 solar (about 0.5 to 84 Jupiter masses) | Sonora Bobcat evolution tables, Marley et al. 2021, ApJ 920, 85, [doi:10.5281/zenodo.5063476](https://doi.org/10.5281/zenodo.5063476) |
+| 0.10 to 1.25 solar | Spada et al. 2013, ApJ 776, 87, YREC tracks with PHOENIX surface conditions, solar-calibrated mixing length, as redistributed in [doi:10.5281/zenodo.15729101](https://doi.org/10.5281/zenodo.15729101) |
+
+The Spada copy is a redistribution by third parties (Soucasse & Nicholls),
+who labelled it CC BY 4.0; the original tracks are on the authors' Yale
+pages without a stated licence.
+
+How the table is read, and its approximations:
+
+- Between two source tracks, values are interpolated at fixed age, linearly in
+  log mass, and the same bridges Bobcat's 0.08 to Spada's 0.10 solar masses.
+  The table is resampled once, when it is built, so a lookup is one bilinear
+  interpolation in log mass and log age.
+- Phases: Spada's tracks are on the pre-main sequence while gravitational
+  contraction gives over 1% of the light, and past the main sequence once
+  core hydrogen falls below a mass fraction of 0.001.
+- Above 1.25 solar masses, the old power laws continue the table
+  homologously: a star at a share of its life is the 1.25 solar mass track at
+  the same share, scaled by $L \propto M^4$ ($\sqrt{2} M^{3.5}$ above 2),
+  $R \propto M^{0.8}$ and lifetime $\propto M^{-2.5}$. Every property is
+  continuous across the edge at every age. A full grid for every mass and
+  phase (MIST) is planned; see the
+  [galaxy population plan](../plans/galaxy-population.md).
+- Ages under 1 million years read the first age.
+- Brightness tiers draw stars on their track from the plane of birth mass and
+  age; see [cells and brightness tiers](galaxy.md#cells-and-brightness-tiers).
+- A star's disc formed as it reached the main sequence, so snow lines and
+  inner edges follow `zams_luminosity`, the light at the first node on the main
+  sequence, not today's.
+
+Each star also carries its system's age (`Star::age_gyr`), its stage
+(`Star::stage`: pre-main sequence, main sequence, subgiant, giant,
+supergiant or white dwarf) and its system's metallicity (`Star::metallicity`,
+[Fe/H]). Metallicity does not yet change a star's light or size: the table is
+at solar metallicity.
+
 ## How an evolved star changes its planets
 
 Planet-forming conditions remember the progenitor, not just the star's current
 brightness. A giant's inner boundary excludes planets within three current
 stellar radii, approximating engulfment. Its formation snow line still comes
-from the main-sequence luminosity of its birth mass.
+from the zero-age main-sequence luminosity of its birth mass.
 
 For a white dwarf, the model widens surviving orbital scales by the ratio of
 progenitor mass to remnant mass. It also removes the inner region associated
@@ -165,17 +201,18 @@ and [planetary systems](planetary-systems.md) for generation within their zones.
 
 ## Scientific basis and approximations
 
-The source model draws on Kroupa (2001) for birth masses and a Mestel-inspired white-dwarf
-cooling fit. Multiplicity follows observational trends discussed by Raghavan
+The source model draws on Kroupa (2001) for birth masses, the evolutionary
+tracks of Spada et al. (2013) and Sonora Bobcat (Marley et al. 2021) for stars
+on their track, and a Mestel-inspired white-dwarf cooling fit. Multiplicity follows observational trends discussed by Raghavan
 et al. (2010), Winters et al. (2019) and Moe & Di Stefano (2017).
 Hierarchy spacing uses a Mardling & Aarseth (2001)-inspired criterion;
 planet stability zones use Holman & Wiegert (1999) fits, with close-binary
 planet suppression inspired by Kraus et al. (2016).
 
 These are simplified prescriptions, not full stellar structure/evolution
-calculations or dynamical stability proofs. Metallicity, interacting binaries,
-mass transfer, brown dwarfs and stellar neutron-star/black-hole populations are
-not modelled here. The rendered central black hole is a separate galactic object.
+calculations or dynamical stability proofs. Metallicity's effect on stars,
+interacting binaries, mass transfer, brown dwarfs as stars and stellar
+neutron-star/black-hole populations are not modelled here. The rendered central black hole is a separate galactic object.
 The authoritative fits and sampling assumptions live in
 `crates/simulation/src/star/`; cited models are inspirations,
 not claims that every detail of those studies is reproduced.

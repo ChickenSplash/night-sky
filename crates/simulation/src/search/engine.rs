@@ -684,11 +684,14 @@ pub(super) fn sort_value(plan: &Plan, facts: Facts) -> f64 {
     }
 }
 
+/// A star's class: its stage once it has left its track, else its spectral
+/// letter, so subgiants and young stars class with their temperature.
 pub(crate) fn star_class(star: &Star) -> &'static str {
-    match star.kind.as_str() {
-        "White dwarf" => "white_dwarf",
-        kind if kind.contains("supergiant") => "supergiant",
-        kind if kind.contains("giant") => "giant",
+    use space_shared::StarStage;
+    match star.stage {
+        StarStage::WhiteDwarf => "white_dwarf",
+        StarStage::Supergiant => "supergiant",
+        StarStage::Giant => "giant",
         _ => match star.spectral.chars().next() {
             Some('O') => "o",
             Some('B') => "b",

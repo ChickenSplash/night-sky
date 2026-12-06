@@ -49,10 +49,7 @@ fn breadcrumb_selections_replace_selection_without_moving_the_camera() {
 
 #[test]
 fn an_unstreamed_generated_planet_can_be_selected_by_id() {
-    use space_simulation::{galaxy::GalaxyModel, galaxy::cells::Cell};
-    let cell = Cell::containing(10, GalaxyModel::milky_way().home_pc).unwrap();
-    let star = Sky::default().cell_star_at(cell, 0).unwrap().id;
-    let system = crate::navigation::galaxy_nav::generated(&star, bevy::math::DVec3::ZERO).unwrap();
+    let system = fixtures::single();
     let id = system.planets[0].id.clone();
     let app = run(vec![UiCommand::Inspect { planet: id.clone() }]);
     assert_eq!(nav(&app).selection, Some(Selection::Planet(id.clone())));

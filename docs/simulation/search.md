@@ -16,7 +16,9 @@ measurements and future ideas, not the current UI specification.
   are browsing groups, not scientific taxonomy.
 - Types within a kind are properties: `kind=star star_class=m` for a red dwarf,
   `kind=planet planet_class=sub_neptune` for a sub-Neptune. Stellar classes
-   include O, B, A, F, G, K, M, giant and white dwarf.
+  are O, B, A, F, G, K, M, giant, supergiant and white dwarf: a giant,
+  supergiant or white dwarf by its `Star::stage`, any other star by its
+  spectral letter, so subgiants and young stars class with their temperature.
 - Planet choices are `rocky`, `metal_rich`, `water_rich`, `sub_neptune`,
   `envelope_world`, `gas_giant`. These are ordered descriptive buckets, not physics
   selectors; thresholds and precedence are in the

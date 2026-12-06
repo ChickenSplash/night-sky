@@ -2,12 +2,17 @@
 //! stars from far away and faint ones only nearby.
 //!
 //! - Tier `t` holds stars no brighter than `tier_limit(t)`, four times dimmer per
-//!   tier. Main-sequence stars and giants fall exactly in their band; white dwarfs
+//!   tier. Stars on their track and giants fall exactly in their band; white dwarfs
 //!   are tiered by the brightest they could be at their cooling age, so a few
 //!   are up to twice dimmer than their band.
 //! - Each tier's stars are drawn directly, not by drawing stars until one fits:
 //!   birth mass, age and shape are sampled from the same distributions as
 //!   `galactic_star`, restricted to the tier. The mix over all tiers matches it.
+//! - A star on its track is brighter or dimmer with age, so its tier is a
+//!   region of the plane of birth mass and age (`Plane`): cells weighted by
+//!   the stars born in them whose light falls in the tier, then a point
+//!   inside a cell, rejected if its light leaves the band. `rejections`
+//!   counts how often that happens.
 
 use crate::galaxy::cells::StarKey;
 use crate::galaxy::{COMPONENTS, Component};
@@ -16,10 +21,11 @@ use crate::star::multiple::{self, Bodies};
 use crate::star::{
     self, Branch, Formation, GIANT_SHARE, IMF_RANGE, Origin, SUN_TEMPERATURE_K, Stage,
     WHITE_DWARF_LIGHTEST, WHITE_DWARF_LIMIT, imf_cumulative, imf_density, imf_inverse,
-    lifetime_gyr,
+    lifetime_gyr, tracks,
 };
 use space_shared::{Barycentre, Star};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 pub const TIERS: usize = 20;
 /// Tier 0 holds stars up to 4^12 (about 17 million) solar luminosities, above
@@ -153,18 +159,235 @@ impl Masses {
     }
 }
 
-/// Main-sequence mass with this luminosity.
-fn mass_for_luminosity(luminosity: f64) -> f64 {
-    let (mut low, mut high) = IMF_RANGE;
-    for _ in 0..80 {
-        let mid = (low * high).sqrt();
-        if star::luminosity(mid) < luminosity {
-            low = mid;
-        } else {
-            high = mid;
+/// Birth-mass bins of the plane, log-spaced over the IMF.
+const PLANE_MASSES: usize = 320;
+/// Age bins of the plane: the first from 0 to 1 Myr, the rest log-spaced to
+/// the oldest component's 13 billion years.
+const PLANE_AGES: usize = 192;
+const PLANE_YOUNGEST_GYR: f64 = 1e-3;
+const PLANE_OLDEST_GYR: f64 = 13.0;
+/// Points per cell side measuring which tiers a cell's stars fall in.
+const PLANE_SUB: usize = 4;
+
+/// No tier: the star has left its track, or is brighter than the top tier.
+const OFF: u8 = u8::MAX;
+
+/// The plane's cells, shared by every component: their edges in birth mass
+/// and age. Each cell splits into `PLANE_SUB` rows of age.
+struct Grid {
+    masses: Vec<f64>,
+    ages: Vec<f64>,
+}
+
+/// One component's view of the plane: per cell, mass-major, and per age row,
+/// the component's stars born in that row (as a share of all its stars), and
+/// the tier at each of a few masses at the row's median age, or `OFF`.
+struct Lattice {
+    rows: Vec<[(f64, [u8; PLANE_SUB]); PLANE_SUB]>,
+}
+
+impl Lattice {
+    fn new(c: Component) -> Self {
+        let grid = grid();
+        let mut rows = Vec::with_capacity(PLANE_MASSES * PLANE_AGES);
+        for mi in 0..PLANE_MASSES {
+            let (m0, m1) = (grid.masses[mi], grid.masses[mi + 1]);
+            for ai in 0..PLANE_AGES {
+                let edges = grid.rows(ai);
+                rows.push(std::array::from_fn(|j| {
+                    let (c0, c1) = (c.age_cdf(edges[j]), c.age_cdf(edges[j + 1]));
+                    if c1 <= c0 {
+                        return (0.0, [OFF; PLANE_SUB]);
+                    }
+                    // Where the component's stars of this row are, not the
+                    // row's middle: a burst may cover only part of it.
+                    let age = c.age_at(0.5 * (c0 + c1), edges[j], edges[j + 1]);
+                    let tiers = std::array::from_fn(|i| {
+                        let t = (i as f64 + 0.5) / PLANE_SUB as f64;
+                        let mass = m0 * (m1 / m0).powf(t);
+                        on_track_tier(mass, age).map_or(OFF, |(tier, _)| tier as u8)
+                    });
+                    (c1 - c0, tiers)
+                }));
+            }
+        }
+        Self { rows }
+    }
+}
+
+impl Grid {
+    /// Edges of a cell's age rows.
+    fn rows(&self, ai: usize) -> [f64; PLANE_SUB + 1] {
+        let (young, old) = (self.ages[ai], self.ages[ai + 1]);
+        std::array::from_fn(|j| {
+            let u = j as f64 / PLANE_SUB as f64;
+            if young > 0.0 {
+                young * (old / young).powf(u)
+            } else {
+                old * u
+            }
+        })
+    }
+}
+
+fn grid() -> &'static Grid {
+    static GRID: OnceLock<Grid> = OnceLock::new();
+    GRID.get_or_init(|| {
+        let (low, high) = IMF_RANGE;
+        let masses: Vec<f64> = (0..=PLANE_MASSES)
+            .map(|i| low * (high / low).powf(i as f64 / PLANE_MASSES as f64))
+            .collect();
+        let ages: Vec<f64> = std::iter::once(0.0)
+            .chain((0..PLANE_AGES).map(|i| {
+                PLANE_YOUNGEST_GYR
+                    * (PLANE_OLDEST_GYR / PLANE_YOUNGEST_GYR)
+                        .powf(i as f64 / (PLANE_AGES - 1) as f64)
+            }))
+            .collect();
+        Grid { masses, ages }
+    })
+}
+
+/// The tier of a star on its track, or `None` once it has left it. Stars
+/// brighter than the top tier allows (the heaviest, late in their lives under
+/// the continuation above the track table) are not drawn, as before the
+/// tracks: they would be seen from further than their tier streams.
+fn on_track_tier(mass: f64, age: f64) -> Option<(usize, tracks::Point)> {
+    let point = tracks::on_track(mass, age)?;
+    (point.luminosity <= tier_limit(0)).then(|| (tier_of_log(point.log_luminosity), point))
+}
+
+/// `tier_of` from log10 of the luminosity.
+fn tier_of_log(log_luminosity: f64) -> usize {
+    let tier = (f64::from(TOP) - log_luminosity / 4f64.log10()).floor();
+    tier.clamp(0.0, (TIERS - 1) as f64) as usize
+}
+
+/// Stars on their track in one tier of one component: the plane's cells
+/// they can be in, with the running total of stars up to each, in the units
+/// of `imf_cumulative`.
+struct Plane {
+    cells: Vec<u32>,
+    cumulative: Vec<f64>,
+}
+
+impl Plane {
+    fn new(lattice: &Lattice, tier: usize) -> Option<Self> {
+        let grid = grid();
+        let (mut cells, mut cumulative, mut total) = (Vec::new(), Vec::new(), 0.0);
+        for (mi, m) in grid.masses.windows(2).enumerate() {
+            let born = imf_cumulative(m[1]) - imf_cumulative(m[0]);
+            for ai in 0..PLANE_AGES {
+                let cell = mi * PLANE_AGES + ai;
+                // Each row of points counts for the component's stars born
+                // in its span of ages.
+                let weight: f64 = lattice.rows[cell]
+                    .iter()
+                    .map(|(aged, tiers)| {
+                        let hits = tiers.iter().filter(|&&t| usize::from(t) == tier).count();
+                        aged * hits as f64 / PLANE_SUB as f64
+                    })
+                    .sum::<f64>()
+                    * born;
+                if weight > 0.0 {
+                    total += weight;
+                    cells.push(cell as u32);
+                    cumulative.push(total);
+                }
+            }
+        }
+        (total > 0.0).then_some(Self { cells, cumulative })
+    }
+
+    fn total(&self) -> f64 {
+        self.cumulative.last().copied().unwrap_or(0.0)
+    }
+
+    /// A birth mass and age in the tier, and the star they make.
+    fn sample(&self, rng: &mut Rng, c: Component, tier: usize) -> (f64, f64, tracks::Point) {
+        let grid = grid();
+        let mut rejected = 0;
+        let mut last = None;
+        // A cell the band only clips may hold few points in it: after a few
+        // misses, draw another cell rather than leave the band.
+        for _ in 0..64 {
+            let target = rng.unit() * self.total();
+            let index = self
+                .cumulative
+                .partition_point(|&w| w <= target)
+                .min(self.cells.len() - 1);
+            let cell = self.cells[index] as usize;
+            let (mi, ai) = (cell / PLANE_AGES, cell % PLANE_AGES);
+            let born = (
+                imf_cumulative(grid.masses[mi]),
+                imf_cumulative(grid.masses[mi + 1]),
+            );
+            let (young, old) = (grid.ages[ai], grid.ages[ai + 1]);
+            for _ in 0..16 {
+                let mass = imf_inverse(born.0 + rng.unit() * (born.1 - born.0));
+                let age = c.age_between(rng, young, old);
+                if let Some((found, point)) = on_track_tier(mass, age) {
+                    if found == tier {
+                        REJECTIONS.add(1, rejected);
+                        return (mass, age, point);
+                    }
+                    last = Some((mass, age, point));
+                }
+                rejected += 1;
+            }
+        }
+        REJECTIONS.add(1, rejected);
+        last.unwrap_or((0.2, 5.0, tracks::point(0.2, 5.0)))
+    }
+}
+
+/// Draws and rejections of stars on their track, striped across threads so
+/// streaming threads do not contend for one counter.
+struct Striped {
+    slots: [Slot; 16],
+}
+
+#[repr(align(64))]
+struct Slot {
+    draws: AtomicU64,
+    rejected: AtomicU64,
+}
+
+impl Striped {
+    fn add(&self, draws: u64, rejected: u64) {
+        thread_local! {
+            static SLOT: usize = {
+                static NEXT: AtomicU64 = AtomicU64::new(0);
+                (NEXT.fetch_add(1, Ordering::Relaxed) % 16) as usize
+            };
+        }
+        let slot = &self.slots[SLOT.with(|s| *s)];
+        slot.draws.fetch_add(draws, Ordering::Relaxed);
+        if rejected > 0 {
+            slot.rejected.fetch_add(rejected, Ordering::Relaxed);
         }
     }
-    (low * high).sqrt()
+}
+
+static REJECTIONS: Striped = Striped {
+    slots: [const {
+        Slot {
+            draws: AtomicU64::new(0),
+            rejected: AtomicU64::new(0),
+        }
+    }; 16],
+};
+
+/// Stars drawn on their track since start-up, and points rejected on the way
+/// for leaving their tier's band. Their ratio shows how well the plane's
+/// cells fit the bands.
+pub fn rejections() -> (u64, u64) {
+    REJECTIONS.slots.iter().fold((0, 0), |(d, r), slot| {
+        (
+            d + slot.draws.load(Ordering::Relaxed),
+            r + slot.rejected.load(Ordering::Relaxed),
+        )
+    })
 }
 
 /// Brightest a white dwarf can be after cooling this long.
@@ -246,8 +469,7 @@ fn draw_shape(rng: &mut Rng, branch: Branch, low: f64, high: f64) -> (f64, f64) 
 struct Tier {
     /// Share of the component's stars in this tier, per phase.
     weights: [f64; 4],
-    main: Option<Masses>,
-    main_range: (f64, f64),
+    main: Option<Plane>,
     dwarfs: Option<Masses>,
     cooling: (f64, f64),
     /// Share of giants and of red and blue supergiants shaped into this tier.
@@ -262,10 +484,6 @@ struct Census {
 
 fn life(mass: f64) -> f64 {
     lifetime_gyr(mass)
-}
-
-fn main_weight(c: Component, m: f64) -> f64 {
-    c.age_cdf(life(m))
 }
 
 fn evolved_weight(c: Component, m: f64) -> f64 {
@@ -290,18 +508,14 @@ fn build(c: Component) -> Census {
     let giants = Masses::new(low, WHITE_DWARF_LIMIT, |m| evolved_weight(c, m));
     let supergiants = Masses::new(WHITE_DWARF_LIMIT, high, |m| evolved_weight(c, m));
     let born = imf_cumulative(high);
+    let lattice = Lattice::new(c);
     let mut tiers: [Tier; TIERS] = std::array::from_fn(|t| {
         let (faint, bright) = if t + 1 == TIERS {
             (0.0, tier_limit(t))
         } else {
             (tier_limit(t + 1), tier_limit(t))
         };
-        let main_range = (
-            mass_for_luminosity(faint).max(low),
-            mass_for_luminosity(bright).min(high),
-        );
-        let main = (main_range.1 > main_range.0 * (1.0 + 1e-9))
-            .then(|| Masses::new(main_range.0, main_range.1, |m| main_weight(c, m)));
+        let main = Plane::new(&lattice, t);
         let cooling = (
             cooling_for(bright),
             if t + 1 == TIERS {
@@ -318,7 +532,7 @@ fn build(c: Component) -> Census {
             .map(|b| shape_share(b, faint, bright));
         let red = Branch::RedSupergiant.share(high);
         let weights = [
-            main.as_ref().map_or(0.0, Masses::total),
+            main.as_ref().map_or(0.0, Plane::total),
             giants.total() * shapes[0],
             supergiants.total() * (red * shapes[1] + (1.0 - red) * shapes[2]),
             dwarfs.as_ref().map_or(0.0, Masses::total),
@@ -327,7 +541,6 @@ fn build(c: Component) -> Census {
         Tier {
             weights,
             main,
-            main_range,
             dwarfs,
             cooling: (cooling.0, cooling.1.min(1e3)),
             shapes,
@@ -366,7 +579,7 @@ pub(crate) fn tiered(id: &str, component: Component, tier: usize) -> (Formation,
         Shape::WhiteDwarf { progenitor, kelvin } => {
             star::white_dwarf(id, &mut rng, progenitor, Some(kelvin))
         }
-        Shape::Main { kelvin, mass } => star::main_sequence(id, &mut rng, kelvin, mass),
+        Shape::Main { mass, age, .. } => star::main_sequence(id, &mut rng, mass, age),
     };
     (formed, shape.origin(component), draw, rng)
 }
@@ -411,12 +624,7 @@ pub(crate) fn tiered_light(key: StarKey, component: Component, tier: usize) -> T
             let radius = star::white_dwarf_radius(mass);
             (mass, star::surface_light(radius, kelvin), kelvin, radius)
         }
-        Shape::Main { kelvin, mass } => (
-            mass,
-            star::luminosity(mass),
-            kelvin,
-            star::main_sequence_radius(mass),
-        ),
+        Shape::Main { mass, point, .. } => (mass, point.luminosity, point.kelvin, point.radius),
     };
     let primary = multiple::Primary {
         origin: shape.origin(component),
@@ -449,22 +657,23 @@ enum Shape {
         kelvin: f64,
     },
     Main {
-        kelvin: f64,
         mass: f64,
+        age: f64,
+        point: tracks::Point,
     },
 }
 
 impl Shape {
     fn origin(self, component: Component) -> Origin {
-        let (stage, birth_mass) = match self {
-            Shape::Evolved { mass, .. } => (Stage::Giant, mass),
-            Shape::WhiteDwarf { progenitor, .. } => (Stage::WhiteDwarf, progenitor),
-            Shape::Main { mass, .. } => (Stage::Main, mass),
+        let (stage, birth_mass, age_gyr) = match self {
+            Shape::Evolved { mass, .. } => (Stage::Giant, mass, None),
+            Shape::WhiteDwarf { progenitor, .. } => (Stage::WhiteDwarf, progenitor, None),
+            Shape::Main { mass, age, .. } => (Stage::Main, mass, Some(age)),
         };
         Origin {
             stage,
             birth_mass,
-            age_gyr: None,
+            age_gyr,
             component,
         }
     }
@@ -530,25 +739,27 @@ fn tiered_shape(draw: &mut Rng, component: Component, tier: usize) -> Shape {
             }
         }
         (_, Some(main), _) => {
-            let mass = main
-                .sample(draw, |m| main_weight(component, m))
-                .clamp(row.main_range.0, row.main_range.1);
-            Shape::Main {
-                kelvin: star::temperature(star::luminosity(mass), star::main_sequence_radius(mass)),
-                mass,
-            }
+            let (mass, age, point) = main.sample(draw, component, tier);
+            Shape::Main { mass, age, point }
         }
         // Only reached for a tier without stars of this component.
         _ => Shape::Main {
-            kelvin: 3_200.0,
             mass: 0.2,
+            age: 5.0,
+            point: tracks::point(0.2, 5.0),
         },
     }
 }
 
 /// A star of this component and tier.
 pub fn tiered_star(id: &str, component: Component, tier: usize) -> Star {
-    tiered_formation(id, component, tier).star
+    let (formed, origin, draw, _) = tiered(id, component, tier);
+    let (age, metallicity) = multiple::dates(id, &formed, origin, &draw);
+    Star {
+        age_gyr: age,
+        metallicity,
+        ..formed.star
+    }
 }
 
 #[cfg(test)]

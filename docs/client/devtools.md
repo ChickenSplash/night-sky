@@ -67,6 +67,15 @@ Visual switches use `Navigation` display options or `render::debug::RenderDebug`
 The latter reset on restart and remain accessible through `set_debug <switch> <on>`;
 moving their controls does not change rendering defaults or command names.
 
+## Tier rejections
+
+The `perf` tab's **star stream** section shows **tier rejections**: the share
+of points drawn for stars on their track that were rejected for leaving their
+brightness tier, since start-up (`population::rejections`; also
+`state/tier_rejections` in the developer API). A high share means the tiers'
+cells of birth mass and age fit their bands badly and streaming slows. See
+[cells and brightness tiers](../simulation/galaxy.md#cells-and-brightness-tiers).
+
 ## CPU threads
 
 The `perf` tab's **CPU threads** section shows the shared star/search budget,

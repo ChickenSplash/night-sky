@@ -108,6 +108,35 @@ fn stream_probe() {
     }
     let system_us = start.elapsed().as_secs_f64() * 1e6 / ids.len() as f64;
 
+    // Census of home primaries, by kind, sampled evenly across every tier.
+    let census_n = env("PROBE_CENSUS", 20_000) as usize;
+    let mut kinds = std::collections::BTreeMap::<&str, usize>::new();
+    let mut census_planets = 0;
+    let mut counted = 0;
+    let stride = (work.len() / census_n.max(1)).max(1);
+    for &(cell, component, index) in work.iter().step_by(stride).take(census_n) {
+        let bodies = tiered_bodies(
+            &cell_star_id(cell, component, index),
+            component,
+            cell.level(),
+        );
+        let kind = bodies.stars[0].kind.as_str();
+        let class = if kind == "White dwarf" {
+            "white dwarf"
+        } else if kind.contains("supergiant") {
+            "supergiant"
+        } else if kind.contains("giant") && !kind.contains("subgiant") {
+            "giant"
+        } else if kind.contains("red dwarf") || kind == "Red dwarf" {
+            "red dwarf"
+        } else {
+            "other on track"
+        };
+        *kinds.entry(class).or_default() += 1;
+        census_planets += bodies.planets.len();
+        counted += 1;
+    }
+
     println!("Sky::new: {:.3} s", sky_s);
     println!(
         "try_point, warm, one thread: {point_ns:.0} ns per star over {} home stars",
@@ -117,6 +146,13 @@ fn stream_probe() {
         "full system (stars, pairs, planets): {system_us:.1} µs each over {} systems, {planets} planets",
         ids.len()
     );
+    println!("census of {counted} home primaries: {census_planets} planets");
+    for (class, n) in &kinds {
+        println!(
+            "  {class}: {n} ({:.2}%)",
+            100.0 * *n as f64 / counted as f64
+        );
+    }
     println!();
     println!("| load | threads | cells | stars | time s | M stars/s | thread-ns per star |");
     println!("|---|---|---|---|---|---|---|");
@@ -125,4 +161,11 @@ fn stream_probe() {
     if env("PROBE_CORE", 1) != 0 {
         row("core, 1 pc", threads, load([1.0, 0.0, 0.0], threads));
     }
+    let (draws, rejected) = crate::galaxy::population::rejections();
+    println!();
+    println!(
+        "tier rejections: {:.2}% ({rejected} of {} points drawn for stars on their track)",
+        100.0 * rejected as f64 / (draws + rejected).max(1) as f64,
+        draws + rejected
+    );
 }

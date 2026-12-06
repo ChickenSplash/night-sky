@@ -188,6 +188,24 @@ pub fn perf(
                     ),
                 ),
                 (
+                    "tier rejections",
+                    {
+                        let (draws, rejected) = space_simulation::galaxy::population::rejections();
+                        format!(
+                            "{}% ({} of {} stars)",
+                            number(
+                                100.0 * rejected as f64 / (draws + rejected).max(1) as f64,
+                                1
+                            ),
+                            grouped(rejected as usize),
+                            grouped(draws as usize)
+                        )
+                    },
+                    Some(
+                        "Points drawn for stars on their track and rejected for leaving their brightness tier, out of all drawn since start-up. A high share means the tiers' mass and age cells fit their bands badly and streaming slows.",
+                    ),
+                ),
+                (
                     "mesh queue",
                     format!(
                         "{} cells, oldest {} ms",

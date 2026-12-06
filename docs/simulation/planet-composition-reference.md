@@ -225,7 +225,7 @@ altering any generation prescription:
 
 ```sh
 cargo test -p space-simulation source_surface_flux_bounds -- --nocapture
-cargo test -p space-simulation ageless_draw_endpoints
+cargo test -p space-simulation ageless_draws_follow_track_lifetimes
 ```
 
 ## Material coverage matrix

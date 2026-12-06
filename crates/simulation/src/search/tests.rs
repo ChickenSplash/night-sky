@@ -328,7 +328,9 @@ fn filters_hold_on_their_results() {
     assert!(results.iter().all(|r| r.class == "Sub-Neptune"));
     let (_, results) = run(request(QUERIES[2]), u64::MAX, 1);
     assert!(
-        results.iter().all(|r| r.class == "Red dwarf"),
+        results
+            .iter()
+            .all(|r| ["Red dwarf", "Young red dwarf"].contains(&r.class.as_str())),
         "{results:?}"
     );
     let (_, results) = run(request(QUERIES[3]), u64::MAX, 1);
@@ -586,15 +588,16 @@ fn designations_resolve_to_ids() {
     }
 }
 
-/// Star class as `star.rs` names its stars, independently of the engine.
+/// Star class from stage and temperature, independently of the engine.
 fn class_of(star: &space_shared::Star) -> &'static str {
-    match star.kind.as_str() {
-        "Red dwarf" => "m",
-        "Orange dwarf" => "k",
-        "Yellow dwarf" => "g",
-        "White dwarf" => "white_dwarf",
-        kind if kind.contains("supergiant") => "supergiant",
-        kind if kind.contains("giant") => "giant",
+    use space_shared::StarStage;
+    match (star.stage, star.temperature_k) {
+        (StarStage::WhiteDwarf, _) => "white_dwarf",
+        (StarStage::Giant, _) => "giant",
+        (StarStage::Supergiant, _) => "supergiant",
+        (_, t) if t < 3_700.0 => "m",
+        (_, t) if t < 5_200.0 => "k",
+        (_, t) if t < 6_000.0 => "g",
         _ => "other",
     }
 }
@@ -678,10 +681,30 @@ fn relationships_match_their_systems() {
 
 #[test]
 fn a_pair_host_matches_when_either_star_does() {
-    // An orange dwarf (A) and red dwarf (B) with planets around the pair,
-    // and a red dwarf (C), 8.9 ly from home.
+    // The nearest system with planets round a pair of an orange dwarf (A) and
+    // a red dwarf (B), and no yellow dwarf.
+    let key = crate::fixtures::nearest(2_000)
+        .into_iter()
+        .find(|key| {
+            let Some(system) = crate::galaxy::cells::cell_bodies(key) else {
+                return false;
+            };
+            let class = |letter: &str| {
+                system
+                    .stars
+                    .iter()
+                    .find(|s| s.component == letter)
+                    .map(class_of)
+            };
+            let classes: Vec<_> = system.stars.iter().map(class_of).collect();
+            system.planets.iter().any(|p| p.host_letters == "AB")
+                && class("A") == Some("k")
+                && class("B") == Some("m")
+                && !classes.contains(&"g")
+        })
+        .expect("a K and M pair with planets near home");
     let planets = |filter: &str| -> Vec<String> {
-        let query = Query::parse(&format!("kind=planet {filter} system=gb92c924926.2.54")).unwrap();
+        let query = Query::parse(&format!("kind=planet {filter} system={key}")).unwrap();
         let (_, found) = run(
             SearchRequest {
                 query,

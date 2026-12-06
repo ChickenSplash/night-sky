@@ -22,7 +22,7 @@ pub use orbit::{
     star_positions, system_extent_au,
 };
 pub use seed::{plane_tilt, stable_hash, star_position, system_tilt};
-pub use star::{galactic_star, lifetime_gyr, luminosity, spectral_colour, spin_angle};
+pub use star::{galactic_star, lifetime_gyr, spectral_colour, spin_angle, zams_luminosity};
 pub use system::{
     Body, Class, EARTH_MASS_SOLAR, EARTH_RADIUS_KM, JUPITER_MASS_EARTH, Spheroid, bodies,
     galactic_bodies, galactic_planetary_system, generated_system, planet_count, planet_shape,

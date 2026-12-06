@@ -201,6 +201,9 @@ mod tests {
             colour: [255, 255, 255],
             spin: Default::default(),
             component: String::new(),
+            age_gyr: 4.6,
+            stage: space_shared::StarStage::MainSequence,
+            metallicity: 0.0,
         }
     }
 
