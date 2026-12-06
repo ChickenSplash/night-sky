@@ -230,8 +230,9 @@ craft between systems, open the inspector.
 
 ### Result, 6 December 2026
 
-Branch `s1-remove-overlay`, seven commits, one per step (steps 2 to 4 went in
-together: the list commands and `Universe` shared every call site).
+Branch `s1-remove-overlay`, seven commits: the headless probe, then one per
+step, with steps 3 and 4 together (the list commands and `Universe` shared
+every call site).
 
 - **What changed.** As planned. The server is a health-only shell. Lists,
   tasks, pages, the demo galaxy, the constellation view, `ns lists`, the
