@@ -12,10 +12,10 @@ to `crates/client/src/`.
 
 ## Windows and commands
 
-- Four free-floating halo icons at top right (`ui::icons`, ⚙ then ✔ then 🔍 then ⓘ,
+- Three free-floating halo icons at top right (`ui::icons`, ⚙ then 🔍 then ⓘ,
   `kit::halo::halo_glyph`, hover blue, white while open) toggle the debug
-  console, Tasks, object browser and Object Inspector. They first open below the icons,
-  right-aligned. Tasks and browser start closed. An icon or shortcut for a
+  console, object browser and Object Inspector. They first open below the icons,
+  right-aligned. The browser starts closed. An icon or shortcut for a
   window docked behind another tab brings that tab forward instead of closing it.
 - Dragging a window's header to the screen's right edge docks it into the
   full-height right sidebar, shared as tabs; dragging its tab out floats it
@@ -25,12 +25,11 @@ to `crates/client/src/`.
   `ui/terminal.rs`, `Theme::GAME` for player windows. Halo text lives in `kit::halo`.
 - Every panel action is an ID-based `UiCommand` (`actions.rs`). Panels own
   local editing/sorting state, not independent selection or camera state.
-- Body facts, presentation modes and system paging live in the floating
-  breadcrumb inspector. There is no telemetry section, centre-star pick or C key.
+- Body facts and presentation modes live in the floating breadcrumb
+  inspector. There is no telemetry section, centre-star pick or C key.
 - The object browser submits query changes as `UiCommand::Search`; any `search`
   command opens it on that query. Results reuse inspector facts/actions and
-  chart shown systems for unstreamed visits. Tasks remain the separate
-  [information-overlay interface](../../shared/information-overlay.md).
+  chart shown systems for unstreamed visits.
 
 ## Object Inspector window
 
@@ -67,15 +66,15 @@ show no invented layers.
   1 px and `HALO_FADE` at 2 px) keeps it readable over discs/glow and vanishes
   on dark space. Reuse `kit::halo::halo_text`/`halo_wrapped_text` for scene
   text, or `halo_galley` for manually placed text such as canvas planet labels.
-- `breadcrumb::trail` is physical location: `Milky Way`, the current star's
-  list if any, the star, then `Navigation::location_body` with the stars and
-  pairs above it (such as `System 2 AB › System 2 B › b`). An open list or
+- `breadcrumb::trail` is physical location: `Milky Way`, the star, then
+  `Navigation::location_body` with the stars and pairs above it (such as
+  `TS f008000002-2-1 AB › TS f008000002-2-1 B › TS f008000002-2-1 Bb`). A
   destination is not a location until arrival. `selection_trail` independently
-  shows the selected object's hierarchy, including remote planets. List stars
-  are `System n`; other stars use catalogue names.
+  shows the selected object's hierarchy, including remote planets. Stars use
+  their catalogue names.
 - Crumbs carry stable `objects::ObjectRef`s, never camera commands. Clicking
   either trail uses the same selection commands as scene markers and browser
-  rows, including ordinary galaxy and list selections. Matching crumbs highlight
+  rows, including ordinary galaxy selections. Matching crumbs highlight
   in both trails. The shared borderless `ui/inspector.rs` readout below follows
   selection, or current location with no selection. There is no separate
   inspection override. Repeated crumb clicks only select, never travel; tracking
@@ -148,20 +147,14 @@ Below facts, `inspector::actions` shows clickable halo text separated by `·`,
 hover blue, `CURRENT` when already showing the view:
 
 - Galaxy: **View from above**.
-- List: **Constellation view**, **Previous system** / **Next system**, then
-  a `System n · k tasks` line per page. These act like clicking the star
-  (`PickStar`: select, or visit once selected; list stars resolve unstreamed
-  through `page_pick`), relative to the selected star in that list, else the
-  open list's page. Selecting a system replaces the list selection and the
-  inspector follows that star, with no pinned list readout.
-- Star: **Fly to system** / **Frame system**, **Table view** and, for list
-  stars, **Constellation view** (`UiCommand::VisitStar`).
+- Star: **Fly to system** / **Frame system** and **Table view**
+  (`UiCommand::VisitStar`).
 - Planet: **Fly to planet** (`FlyToPlanet`, visiting its star then following,
   like a second click).
 - Craft: **Follow ship** (`FlyToCraft`, visiting its system first if needed).
   Craft facts are recomputed every frame rather than cached.
 
-Stars are reachable by ID if mapped, visited, charted by the shown search, or
+Stars are reachable by ID if visited, charted by the shown search, or
 streamed. Unreachable actions are hidden, not disabled. The read-only
 [developer inspector](../developer-api.md#inspector-readout) exports these
 same facts/actions without selecting or travelling.

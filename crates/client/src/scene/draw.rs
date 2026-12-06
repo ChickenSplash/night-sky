@@ -63,7 +63,7 @@ pub(super) fn member_markers(system: &StarSystem, table: bool) -> Vec<Marked> {
     stars.chain(pairs).collect()
 }
 
-/// Craft are drawn in one colour, apart from any task's.
+/// Craft are drawn in one colour.
 pub const CRAFT_COLOUR: [u8; 3] = [140, 225, 255];
 
 #[derive(Resource, Default)]

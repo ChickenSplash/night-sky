@@ -102,8 +102,7 @@ two seconds for the main-thread reply; timeout does not cancel the queued job.
 
 ```sh
 ./scripts/ns cmd "set_debug split_multiples false"
-./scripts/ns cmd --wait "jump demo-flight"
-./scripts/ns lists
+./scripts/ns cmd --wait "visit_star gf008000002.2.1 simulation"
 ./scripts/ns screenshot
 ```
 
@@ -117,14 +116,14 @@ enables the override; `ns atmosphere enabled=false` restores generated air.
 Quality-only changes do not enable it. These settings are not the generated
 physical atmosphere shown in the inspector.
 
-`/state/planet_results` exposes the displayed page's authoritative records,
+`/state/planet_results` exposes the displayed system's authoritative records,
 revision/provenance, validated boundary geometry and validity.
 
 `cmd` takes one quoted text/JSON string; refusals exit 1 with the reason.
 `--wait` polls `/state` until a snapshot sampled after the reply has no flight,
 then adds `settled` (trail, presentation mode, location planet, camera).
-`--timeout` defaults to 30 s. `lists` reads `/state/lists` (IDs, names, task
-counts, page star IDs) for `jump`, `find_task`, `visit_star`. `screenshot` waits
+`--timeout` defaults to 30 s. `/state/system` is the visited system's star
+ID, or null in open space. `screenshot` waits
 up to 5 s for the PNG and prints its path; `--no-wait` returns immediately.
 
 ### Local transport constraints
@@ -173,10 +172,10 @@ follows selection, or physical location with no selection. `/state/inspector_obj
 exports that resolved target; there is no separate inspection state.
 `ns inspect facts`, `ns inspect actions`, or
 `ns inspect actions/0/commands` selects subsets. The readout includes
-object, title, ordered label/value facts, task description, source note,
+object, title, ordered label/value facts, source note,
 action buttons and, for a located star or system, `velocity_kms`
-(galactocentric, galaxy axes). It reuses `ui::inspector::describe`, actions and list-page
-builders; facts invalidate on object/universe changes, not every publication.
+(galactocentric, galaxy axes). It reuses `ui::inspector::describe` and its
+actions; facts invalidate on object changes, not every publication.
 
 `fields` exports the typed inspector presentation used by the HUD: `id`, `section`,
 `label`, `unit` (nullable), and `value` with `state=known|unknown` and formatted
@@ -186,11 +185,9 @@ exports unknown reasons instead of fabricated zero mass fractions.
 
 Buttons include label, current/available state, group and kind. Unreachable
 buttons are omitted, like the UI. Command buttons export ordered `commands`
-arrays of UiCommand JSON accepted by `ns cmd` or `POST /command`. List-system
-buttons select/visit the star without preserving a separate list tab. `select_galaxy`
-and `select_list <id>` select without travelling. Task
-links export a URL and no app commands; CLI reads never open them. These reads
-do not select or move the camera and use the normal snapshot refresh rate.
+arrays of UiCommand JSON accepted by `ns cmd` or `POST /command`.
+`select_galaxy` selects without travelling. These reads do not select or move
+the camera and use the normal snapshot refresh rate.
 
 ## Ship schema
 

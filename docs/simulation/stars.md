@@ -102,10 +102,6 @@ not time-integrated mass loss or a replay of actual planet formation.
   then evolve (main sequence, giant or supergiant, white dwarf). Neutron stars
   and stellar black holes are redrawn: `stars` counts star systems only. Their
   systems come from `galactic_bodies(id, component)`.
-- Legacy page stars (`star(id)`) use a fixed solar-neighbourhood census: mostly
-  red dwarfs, a few giants and white dwarfs. Galactic and page stars share the
-  builders in `crates/simulation/src/star.rs`; census draws must keep their
-  order, or every page star changes.
 - Host mass sets orbital periods (`StarSystem::host_mass`); radius and
   temperature determine the drawn size and `spectral_colour`, and stellar
   properties shape planet formation.
@@ -119,7 +115,7 @@ not time-integrated mass loss or a replay of actual planet formation.
 
 - Multiple stars (`crates/simulation/src/star/multiple.rs`): every drawn star is a
   system's primary, its brightest star, and draws its companions from the same
-  sequence (no separate seed): `{id}:star` for page and galactic stars, and
+  sequence (no separate seed): `{id}:star` for galactic stars, and
   for tiered stars `{id}:tier` for what sets their light, `{id}:star` for
   the rest.
 - Multiplicity rises with mass (about 26% of red dwarfs, 46% of Sun-like stars,
@@ -145,8 +141,7 @@ not time-integrated mass loss or a replay of actual planet formation.
   of the time.
 - `bodies(key)`/`cell_bodies(id)` build a whole system; `member_position` and
   `planet_position` place stars and planets from the outermost barycentre.
-  `place` and `galaxy_nav::generated` both build from `Bodies`; a page's
-  capacity is its total planets. The census and IMF describe primaries;
+  `galaxy_nav::generated` builds from `Bodies`. The IMF describes primaries;
   companions add about a third more stars, mostly red dwarfs.
 
 ## Understanding the companion hierarchy
@@ -170,8 +165,7 @@ and [planetary systems](planetary-systems.md) for generation within their zones.
 
 ## Scientific basis and approximations
 
-The source model draws on Kroupa (2001) for birth masses, the RECONS 10 pc
-solar-neighbourhood census for legacy stars, and a Mestel-inspired white-dwarf
+The source model draws on Kroupa (2001) for birth masses and a Mestel-inspired white-dwarf
 cooling fit. Multiplicity follows observational trends discussed by Raghavan
 et al. (2010), Winters et al. (2019) and Moe & Di Stefano (2017).
 Hierarchy spacing uses a Mardling & Aarseth (2001)-inspired criterion;

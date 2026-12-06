@@ -114,23 +114,23 @@ mod tests {
     fn hashes_and_random_draws_keep_their_bits() {
         for (key, expected) in [
             ("", 0xf52a15e9a9b5e89b),
-            ("list:page-3", 0xfe13bcd5a9dada44),
+            ("seed:key-3", 0xa10125366b4805f0),
             ("g1abc.2.34", 0xedb9427b0adeaa3a),
         ] {
             assert_eq!(stable_hash(key), expected);
         }
-        let mut rng = Rng::new("list:page-3");
+        let mut rng = Rng::new("seed:key-3");
         for expected in [
-            0x3fcacede27230348,
-            0x3febe0aa0a7186e9,
-            0x3febc6d785d6e10e,
-            0x3f9846e29eabfce0,
+            0x3fcc284c1c6f4588,
+            0x3fe5acf8eb339f22,
+            0x3fedaafeb0ccd69d,
+            0x3fef0bf781bebaf2,
         ] {
             assert_eq!(rng.unit().to_bits(), expected);
         }
         assert_eq!(
-            star_position("list:page-3").map(f64::to_bits),
-            [0xc00f18a86d71f361, 0x3ff67f23cc8de2b4, 0x40222b7fe08aefb2],
+            star_position("seed:key-3").map(f64::to_bits),
+            [0xc016e67b5f1bef4a, 0x3ff559ddc1e79678, 0xc0323c779a6b50b1],
         );
     }
 
@@ -138,7 +138,7 @@ mod tests {
     fn hashing_in_parts_matches_the_whole_key() {
         for parts in [
             ["", "", ""],
-            ["list", ":page-", "3"],
+            ["seed", ":key-", "3"],
             ["g1abc", ".2", ".34"],
             ["α", ":", "星"],
         ] {

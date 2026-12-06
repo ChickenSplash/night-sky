@@ -214,7 +214,6 @@ pub fn catalogue_name(id: &str) -> String {
 pub fn planet_designation(host: &str, index: usize) -> String {
     crate::star::multiple::designation(
         &catalogue_name(crate::star::multiple::system_key(host)),
-        " ",
         crate::star::multiple::member_letters(host),
         index,
     )

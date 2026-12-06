@@ -122,7 +122,7 @@ pub(super) fn canvas_overlay(
             // Markers remain visible at true physical body sizes.
             painter.circle_stroke(point, 4.0, egui::Stroke::new(1.0, tint));
         }
-        // Task labels would smear across the screen mid-flight.
+        // Labels would smear across the screen mid-flight.
         if selected
             || hovered
             || ((nav.labels || nav.presentation_mode != PresentationMode::Simulation)

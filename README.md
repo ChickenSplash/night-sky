@@ -20,8 +20,7 @@ While the native client runs, `./scripts/ns` is a CLI that can read and drive al
 
 ```sh
 ./scripts/ns state camera
-./scripts/ns lists
-./scripts/ns cmd --wait "jump demo-flight"
+./scripts/ns cmd --wait "visit_star gf008000002.2.1 simulation"
 ./scripts/ns screenshot
 ./scripts/ns search kind=planet planet_class=sub_neptune orbits.star_class=m within_ly=50
 ```

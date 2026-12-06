@@ -5,10 +5,10 @@ use space_simulation::SimulationClock;
 
 #[test]
 fn each_icon_toggles_only_its_own_window() {
-    const GLYPHS: [&str; 4] = ["⚙", "✔", "🔍", "ⓘ"];
+    const GLYPHS: [&str; 3] = ["⚙", "🔍", "ⓘ"];
     let ctx = egui::Context::default();
     let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
-    let frame = |open: &mut [bool; 4], events| {
+    let frame = |open: &mut [bool; 3], events| {
         ctx.run(
             egui::RawInput {
                 screen_rect: Some(rect),
@@ -16,22 +16,21 @@ fn each_icon_toggles_only_its_own_window() {
                 ..default()
             },
             |ctx| {
-                let [debug, tasks, browser, inspector] = open;
+                let [debug, browser, inspector] = open;
                 icons(
                     ctx,
                     rect,
                     [
                         (GLYPHS[0], "Debug console", "debug", debug),
-                        (GLYPHS[1], "Tasks", "tasks", tasks),
-                        (GLYPHS[2], "Object browser", "browser", browser),
-                        (GLYPHS[3], "Object Inspector", "inspector", inspector),
+                        (GLYPHS[1], "Object browser", "browser", browser),
+                        (GLYPHS[2], "Object Inspector", "inspector", inspector),
                     ],
                 );
             },
         )
     };
     for (index, glyph) in GLYPHS.into_iter().enumerate() {
-        let mut open = [false; 4];
+        let mut open = [false; 3];
         frame(&mut open, vec![]);
         let output = frame(&mut open, vec![]);
         let pos = output
@@ -58,7 +57,7 @@ fn each_icon_toggles_only_its_own_window() {
             );
             frame(&mut open, vec![button(false)]);
         }
-        let expected: [bool; 4] = std::array::from_fn(|i| i == index);
+        let expected: [bool; 3] = std::array::from_fn(|i| i == index);
         assert_eq!(open, expected, "{glyph}");
         assert!(pointer_captured(&ctx));
     }

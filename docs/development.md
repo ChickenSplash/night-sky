@@ -32,18 +32,18 @@ crates/client/       Bevy client and egui interface
     stream/          Loader thread backend and streaming metrics
   src/render/        Bodies, exposure, glow, black hole and shaders
     atmosphere/      Generated optics adapter, scattering tables, surface lighting, tests and shell shader
-  src/ui/            HUD, breadcrumbs, inspector, tasks and the debug console's skin
+  src/ui/            HUD, breadcrumbs, inspector and the debug console's skin
   src/ui/kit/        Shared themes, controls, windows, scrolling, animation and halo text
   src/ui/browser/    Object browser: query chips, filter picker, results
-  src/ui/tasks/      Task-panel regression tests
   src/devtools/      Debug window, typed commands, tests, benchmarks and diagnostics
     http/            Main-thread bridge, commands, searches and cached snapshot reads
     tabs/            One module per debug tab
-crates/server/       Axum demo galaxy API
+crates/server/       Health-only server shell for future multiplayer
 crates/shared/       Serializable models
 crates/simulation/   Orbital mechanics, clock, galaxy and deterministic generation
   resources/         Embedded structure table (prepared offline, committed)
   src/lib.rs         Module map and explicit exports of common operations and types
+  src/fixtures.rs    Pinned real systems near home for tests, chosen by property
   src/galaxy/        Density model, populations, cells, streaming, neighbours and glow
     stream/index.rs  Compact star cells and Morton-grid spatial queries
   src/star/          Stellar evolution and companion hierarchies
@@ -56,9 +56,8 @@ crates/simulation/   Orbital mechanics, clock, galaxy and deterministic generati
     structure.rs     Labelled fallback and headless dry/water/coupled/envelope solvers
     structure/table.rs Embedded table of layered radii the fallback reads; table/build.rs prepares it
     physical.rs      Validated composition/structure wire conversion for both system paths
-    generation.rs    Natural planetary formation, independent of list/task placement
-    overlay.rs       Optional task slots, pages and assigned-star placement
-    demo.rs          Reproducible fictional overlay content
+    generation.rs    Natural planetary formation
+    generated.rs     Wire systems from cell stars, for the client and loaders
   src/orbit/         Analytic orbits, states and nested barycentric motion
   src/clock.rs       Accumulated simulation time
   src/background.rs  Shared active-work budget for stars and search
@@ -71,7 +70,6 @@ docs/               Explanations grouped by simulation, client, shared and serve
   simulation/        Galaxy, stars, planetary systems, orbits and search
   client/            Navigation, streaming, rendering and developer tooling
     ui/              Scene interface, object browser and shared UI kit
-  shared/            Lists/tasks and their relationship to generated bodies
   server/            Server shell for future multiplayer
   plans/             Implementation history and future proposals
 scripts/            Launch, build and verification commands
@@ -98,9 +96,9 @@ than making every generator depend on planetary generation for its RNG.
 Photometry stays separate because it covers both emitted and reflected light.
 Within `galaxy/stream.rs`, the loader owns incremental work and scheduling;
 `galaxy/stream/index.rs` owns compact storage and spatial queries. The existing
-`galaxy::stream` API re-exports its index types. Likewise, `system` retains its
-public facade while natural generation, overlay placement and demo content
-have separate implementations.
+`galaxy::stream` API re-exports its index types. Likewise, `system` keeps a
+public facade over its separate generation, physics and wire-conversion
+modules.
 The crate root is a facade with explicit exports for common operations and
 types, not an implementation file; specialist APIs use their domain paths.
 
@@ -203,7 +201,13 @@ The same suite checks mixture/lever-rule algebra with synthetic
 states, including H/He block normalisation and liquid pressure-work units. These
 checks do not implement a runtime mixture or phase-equilibrium solver.
 Tests cover orbital and clock invariants, deterministic generation, multiple
-systems, streaming, persistent task slots, presentation layout and camera flights.
+systems, streaming, presentation layout and camera flights. Tests use the
+real systems in `space_simulation::fixtures`, each chosen by a property (a
+single star with several planets, a multiple with planets round more than one
+host, an airless planet with room for a ship's orbit) and pinned by ID. When
+generation changes and a pin no longer fits, the fixture finds the nearest star
+that does and says so; `cargo test -p space-simulation --release
+find_fixture_pins -- --ignored --nocapture` prints new pins.
 UI regressions cover long presses, window movement/resizing, docking by drag and
 dock tabs, title alignment, selection-driven rows, responsive result panes and reset placement, numeric
 precision/validation, dropdown geometry, themed tooltips and scrollbar easing.
@@ -214,14 +218,12 @@ Additional graphical check:
 ./scripts/run.sh --smoke-test
 ```
 
-The smoke test requires a desktop session and saves eighteen screenshots
-under `data/`: system views, tracking, galaxy travel, pagination, constellation
-framing, camera flights and realistic lighting at both compression extremes.
-These include a 50-task pagination fixture, mid-flight list/page jumps, and
-seven realistic captures: at 0 stops, system at 100%/0% compression, lit planet,
-constellation and star at both compression settings; then corona structure
-at -16 stops and 0% compression.
-Set `SPACE_SMOKE_TASKS=1400` for a larger constellation fixture.
+The smoke test requires a desktop session and saves thirteen screenshots
+under `data/`, flying between the single and multiple fixture systems: the
+system, a followed planet, the galaxy around it, a system-to-system jump and
+the same jump mid-flight, the table and restored orbits, and six realistic
+captures: the system at 100% and 0% compression, a lit planet, the star at
+both compression settings, then corona structure at -16 stops.
 
 The user runs performance benchmarks in their own focused window. Agents read
 results rather than launching benchmarks. Routes, baselines and output files are

@@ -35,8 +35,7 @@ measurements and future ideas, not the current UI specification.
   can also sort by a property.
 - `text` is an exact catalogue designation or ID (`TS 1abc-2-34`,
   `g1abc.2.34/3`). ID-derived names resolve directly without a scope or scan.
-  Partial generated-name matching, list names and `System n` list stars are
-  not searchable yet.
+  Partial generated-name matching is not searchable yet.
 - Example: `kind=planet planet_class=sub_neptune orbits.star_class=m,white_dwarf within_ly=50`.
   Sets are comma-separated; ranges use `..` (`radius_km=1000..5000`, open
   ends allowed). Every property has one unit, supplied by the registry.
@@ -74,9 +73,7 @@ measurements and future ideas, not the current UI specification.
 ## Search walk and completeness
 
 - `Search` (`search/engine.rs`) owns its own `Sky`, never the streamed one,
-  so results do not depend on magnitude limit or streaming progress. Legacy
-  list pages without a cell star have no galaxy position and cannot appear
-  in radius searches.
+  so results do not depend on magnitude limit or streaming progress.
 - Coarse cells (level 12, 32 pc, and up) come off a nearest-first queue;
   each subtree is walked depth first. Stars are placed by `Sky::try_place_if`,
   which drops a star as soon as its descent leaves the sphere, before its light.

@@ -375,8 +375,8 @@ groundless bulk envelope.
 
 ## Transport and inspection
 
-`Hosted::environment` is copied to `Planet::environment` for both normal
-generated systems and task-overlay pages. `PlanetEnvironment` includes mean
+`Hosted::environment` is copied to `Planet::environment` for every generated
+system. `PlanetEnvironment` includes mean
 irradiation, assumed albedo, equilibrium temperature and system age. Its
 optional `AtmosphereData` carries physical inputs plus derived column facts.
 Missing `environment` in older snapshots means **not generated**, whereas a

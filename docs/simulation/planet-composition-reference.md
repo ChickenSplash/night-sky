@@ -182,8 +182,9 @@ Source-derived constraints, distinct from measurements:
 
 ### Source-derived forcing envelope
 
-This audit covers both galactic/tiered generation and the still callable legacy
-page-star generator, not merely the seven-component census:
+This audit covered galactic/tiered generation and the legacy page-star
+generator (removed in S1 of the [galaxy population plan](../plans/galaxy-population.md)),
+not merely the seven-component census:
 
 - Galactic and tiered ages are in [0,13] Gyr (`galaxy::Component` histories).
   Page main-sequence ages use the thin-disc history, at most 10 Gyr. Page giants
@@ -219,11 +220,12 @@ configurations; they avoid requiring a new orbital-stability proof. They are
 The replacement still needs a hot/ionised outer route or evidence that surviving
 material cannot reach it. Do not cap temperatures or delete hot planets to hide
 that obligation. Regressions exercise the four-source distance-floor extremum
-and the legacy page-age endpoints without altering any generation prescription:
+and the age endpoints of primaries drawn without an age (tiered stars) without
+altering any generation prescription:
 
 ```sh
 cargo test -p space-simulation source_surface_flux_bounds -- --nocapture
-cargo test -p space-simulation page_age_endpoints
+cargo test -p space-simulation ageless_draw_endpoints
 ```
 
 ## Material coverage matrix

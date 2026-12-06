@@ -11,7 +11,7 @@ of their own (`craft-1`), and they never shift any generated object. See the
 | Part | Meaning |
 | --- | --- |
 | `kind` | `ship`, `station`, `rover` or `probe`; only ships exist yet |
-| `frame` | A star system by its page star's ID, or a fixed galactocentric anchor with local metres in galactic axes |
+| `frame` | A star system by its star's ID, or a fixed galactocentric anchor with local metres in galactic axes |
 | `motion` | How it moves; only `Free` (integrated) exists yet |
 | `tick` | The world step its state describes; its time is `tick / 20` seconds |
 | `input` | Persistent throttle, translation and rotation fractions; legacy frame-axis thrust remains for the current CLI |
@@ -20,7 +20,7 @@ of their own (`craft-1`), and they never shift any generated object. See the
 | `thrusters` | Per-ship main, reverse, fine and angular acceleration limits |
 
 A system frame uses the same origin and axes as the bodies' orbits: metres
-from the page's outermost barycentre, in its plane axes (see
+from the system's outermost barycentre, in its plane axes (see
 [orbits](orbits.md)). Positions are f64 metres and velocities m/s.
 
 The model is serde-serializable and engine independent, so a server can run
@@ -314,8 +314,9 @@ in memory only: nothing is saved or shared yet.
   the system's axes. Speeds are relative to the body. The system frame is
   anchored where seeds put its star (`voyage::frame_origin_pc`), the same
   place arrival uses, never where the camera has streamed it, so leaving and
-  re-entering the spawn system cannot shift the ship. A legacy list page with
-  no cell star is anchored where its list places it. The first spawn works
+  re-entering the spawn system cannot shift the ship. A hand-built system
+  with no cell star, as in tests, is anchored at its `position_ly`. The
+  first spawn works
   out the galaxy's coarse cells on the frame, about 150 ms once.
 - **Selection and following:** `Selection::Craft` and `ObjectRef::Craft`.
   Clicking a craft's marker selects it; a second click, **Follow ship** or
@@ -514,8 +515,7 @@ itself, so replays and servers run it from the same inputs.
 - **Another system:** a target whose system key is not the ship's own
   system, or any target from galactic space, is accepted in the `plotting`
   stage without engaging warp. Each step, `Voyage` first needs that
-  system's location (`Wait::Star`, from seeds, or from the lists for a
-  legacy page) and then its bodies (`Wait::System`), waiting like any other
+  system's location (`Wait::Star`, from seeds) and then its bodies (`Wait::System`), waiting like any other
   data, so the client holds the clock while they load and a slow machine
   flies the same path. The first step that has them plots the route as an
   in-system order would be, from the same step; a refusal then ends it in
@@ -636,9 +636,7 @@ inputs give the same path on any machine, wherever the camera is.
   `neighbourhood::candidates` lists every generated system whose entry range
   could reach into one, from seeds alone, with an upper bound on that range
   from its stars' separation plus the 1,000 AU planet limit. A candidate in
-  reach then needs its bodies for its exact range and gravity. Charted list
-  pages take the place of the generated systems they are assigned to; legacy
-  pages with no cell star are added as candidates of their own.
+  reach then needs its bodies for its exact range and gravity.
 - **Waiting, not guessing:** when a step needs a region, a system's bodies or
   a route destination's location that its `Atlas` does not have yet, it
   returns `Wait` and changes nothing.
@@ -671,11 +669,9 @@ inputs give the same path on any machine, wherever the camera is.
   vector and the pilot's retained attitude rotate with a frame handoff;
   body-local inputs and spin do not. Queued orders describe axes at their
   application tick, so unapplied orders are not rotated during handoffs.
-- **Shared atlas rules:** the simulation owns list-page lookup, legacy
-  candidate inclusion, ID ordering and replacement of generated bodies by
-  charted pages. `Library::new(lists)` and the client's asynchronous atlas
-  use the same `Cache`, given the same list snapshot. A generated worker
-  reply cannot overwrite a charted page. `Voyage::step` also returns the
+- **Shared atlas rules:** the simulation owns candidate ID ordering.
+  `Library::default()` and the client's asynchronous atlas use the same
+  `Cache`. `Voyage::step` also returns the
   pre-motion state, attitude and rebase for interpolation, so the client
   does not duplicate frame-change and stepping logic.
 - **Cache lifetime:** the cache normally retains 8 regions and 64 systems,

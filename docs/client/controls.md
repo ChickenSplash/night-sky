@@ -1,9 +1,9 @@
 # Controls and interface
 
 The egui interface sits over a full-window 3D view. Debug console
-(⚙), Tasks (✔) and Object browser (🔍) open from the top right. The top-left **Location** and
+(⚙) and Object browser (🔍) open from the top right. The top-left **Location** and
 **Selected** trails distinguish physical location from selection. Clicking a
-breadcrumb selects that object, including the galaxy and lists, without moving the camera.
+breadcrumb selects that object, including the galaxy, without moving the camera.
 
 ## Camera and time
 
@@ -79,7 +79,7 @@ axis can later bind to them the same way.
 | Select a visible star | Click it |
 | Toggle Object Inspector | I or the top-right circled information icon |
 | Visit its system | Click the selected star again or press Enter |
-| Select a planet/task | Click its marker or the task index |
+| Select a planet | Click its marker |
 | Select a star or pair of the loaded system | Click its marker (a pair's is a small cross) |
 | Reach a marker hidden by a crowd | Zoom in until it separates, or use the breadcrumb or search |
 | Follow a planet | Click the selected planet again or use `follow` |
@@ -87,9 +87,6 @@ axis can later bind to them the same way.
 | Fly to/frame a system | Inspector's Fly to system / Frame system |
 | Fly to and follow a planet | Inspector's Fly to planet |
 | Compare planets in a row | Inspector's Table view |
-| Frame a list's systems | Inspector's Constellation view |
-| Browse list systems | Previous system / Next system or a System n line |
-| Visit a list | Click it in Tasks |
 | Stop following and reframe | Escape while tracking |
 | Look or move round a followed object | Mouse or WASD: it stops centring, but the camera keeps moving with it |
 | Clear selection | Escape when not tracking |
@@ -97,12 +94,11 @@ axis can later bind to them the same way.
 
 Picking uses loaded, magnitude-visible stars. Wait for streaming if a target is
 not selectable. Generated systems have stable catalogue names, but they are not
-catalogued real astronomical objects. Lists attach fictional tasks to generated
-planets; task edits and ordering do not change surviving bodies' orbital identities.
+catalogued real astronomical objects.
 
 Presentation modes are separate from tracking: **Simulation** uses current orbital
-positions, **Table** arranges planets for comparison while preserving physical
-radii, and **Constellation** frames connected list stars without moving them.
+positions, and **Table** arranges planets for comparison while preserving
+physical radii.
 The underlying simulation continues in every mode.
 
 ## Debug tools
@@ -113,7 +109,7 @@ There is no separate Settings window. Display options and realistic lighting
 live in `render`; shortcut help lives in `controls`.
 Scene overlays (`set_display overlays false`) hides everything drawn over the
 scene that is not in it: markers, rings, labels, the velocity marker, orbital
-and predicted craft paths, wireframes over lit bodies and constellation lines.
+and predicted craft paths, and wireframes over lit bodies.
 Each of those keeps its own switch, nested beneath it. Clicks still select
 bodies while overlays are hidden.
 Click the left side of a checkbox row to toggle it. The square `+` / `-` button
@@ -123,7 +119,7 @@ a four-way arrow cursor. Dragging a header to the screen's right edge docks
 the window into the sidebar; dragging its tab out floats it again, and
 double-clicking a header or tab does either.
 
-The browser, Tasks and debug console use the same movable/resizable window
+The browser, Object Inspector and debug console use the same movable/resizable window
 frame. Close glyphs align with their title and hover red. Scrollbars have
 invisible tracks and subtle accent handles that brighten smoothly on hover or
 drag, without changing width. Tooltips are opaque and match the owning theme.

@@ -1,9 +1,8 @@
 # Documentation
 
 Night Sky is a space simulator first. Its galaxy is synthetic and procedural,
-grounded in observations and scientific research. Fictional lists and tasks
-are an optional information overlay. Future external integrations belong in
-optional plugins, not the simulator core; see [the overlay guide](shared/information-overlay.md).
+grounded in observations and scientific research. Future external
+integrations belong in optional plugins, not the simulator core.
 
 Native Linux is the only client target. The browser/WASM build was dropped
 (tag `web-final`); see [the native-only plan](plans/native-only.md).
@@ -77,10 +76,8 @@ The Bevy/egui client in `crates/client`:
 - [UI kit](client/ui/kit.md): reusable themes, widgets, interaction,
   animation, windows, scrolling and extension rules.
 
-## Shared data and server
+## Server
 
-- [Information overlay](shared/information-overlay.md): lists, stable task
-  slots, pages, assigned stars and the relationship between tasks and planets.
 - [Server shell](server/backend.md): the health-only placeholder for future
   multiplayer, its configuration and the boundary with the developer API.
 
@@ -103,8 +100,8 @@ The Bevy/egui client in `crates/client`:
 - [Planet generation](plans/planet-generation.md): complete. One physical model
   for fast and layered results, the G4 formation priors with before and after
   censuses, and the deferred list.
-- [Galaxy population](plans/galaxy-population.md): proposed. Remove the task
-  overlay, then mass-first stars from evolutionary tracks, brown dwarfs,
+- [Galaxy population](plans/galaxy-population.md): in progress (S1 done).
+  The task overlay is removed; next, mass-first stars from evolutionary tracks, brown dwarfs,
   neutron stars, black holes, rogue planets and moons, in stages S1 to S7.
 - [Planet composition replacement](plans/planet-composition.md): rock-and-water
   prototype first, completed headless foundation, conserved-region contract, then

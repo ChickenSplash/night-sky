@@ -12,7 +12,7 @@ pub struct Pose {
     pub distance: f64,
     /// Camera orientation in galactic axes, including the system's tilt.
     pub rotation: Quat,
-    /// 0 for orbital positions, 1 for the task table layout.
+    /// 0 for orbital positions, 1 for the table layout.
     pub layout: f64,
 }
 
