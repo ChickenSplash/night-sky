@@ -12,8 +12,8 @@ screenshot-based bug reports.
 - Scripts: Bash, curl and Python 3.
 
 See [the README](../README.md) for launch commands.
-`./scripts/run.sh` builds and starts both processes, cleaning up the backend
-on client exit. It enables the [developer API](client/developer-api.md)
+`./scripts/run.sh` builds and starts both processes, cleaning up the server
+shell on client exit. It enables the [developer API](client/developer-api.md)
 by default; `NIGHT_SKY_API=0 ./scripts/run.sh` disables it for that run.
 
 ## Project structure
@@ -72,7 +72,7 @@ docs/               Explanations grouped by simulation, client, shared and serve
   client/            Navigation, streaming, rendering and developer tooling
     ui/              Scene interface, object browser and shared UI kit
   shared/            Lists/tasks and their relationship to generated bodies
-  server/            Demo backend and serving behaviour
+  server/            Server shell for future multiplayer
   plans/             Implementation history and future proposals
 scripts/            Launch, build and verification commands
 prototypes/         Tracked HTML mockups and design experiments
@@ -134,8 +134,8 @@ configuration changes are needed.
 
 ## Backend
 
-See [the galaxy backend](server/backend.md) for serving, configuration, polling
-and network exposure. It serves demo data, not the client's developer API.
+See [the server shell](server/backend.md): a health-only placeholder for future
+multiplayer, separate from the client's developer API.
 
 ## Logs and bug reports
 

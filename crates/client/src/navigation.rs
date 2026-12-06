@@ -170,7 +170,7 @@ impl Default for Navigation {
             compression: 0.5,
             wireframe: false,
             charted: std::collections::HashMap::new(),
-            notice: "Connecting to local API…".into(),
+            notice: String::new(),
             fly: false,
         }
     }
@@ -330,35 +330,5 @@ impl Navigation {
         self.arrive(Visit::List(index), first_page, lists);
         self.preset(presentation::PresentationMode::Constellation, lists);
         self.selection = star.map(Selection::Star);
-    }
-}
-
-/// A visit follows its star into a new snapshot: its list may move, a list may
-/// gain a page on the visited star, or the list may go and leave the star bare.
-/// Planet IDs name their star, so the selected planet survives each change.
-pub fn follow_visited_star(nav: &mut Navigation, old: &Galaxy, new: &Galaxy) {
-    let Some(system) = nav.system(old) else {
-        return;
-    };
-    let Some(star) = system.page_star(nav.page).cloned() else {
-        return;
-    };
-    let planet = nav
-        .selected_planet(old)
-        .and_then(|i| system.planets.get(i))
-        .map(|p| p.id.clone());
-    if let Some((list, page)) = galaxy_nav::mapped(new, &star.id) {
-        nav.visit = Some(Visit::List(list));
-        nav.page = page;
-    } else if nav.list().is_some() {
-        nav.visit = galaxy_nav::generated(&star.id, DVec3::from_array(star.position_ly))
-            .map(|system| Visit::Generated(Box::new(system)));
-        nav.page = 0;
-    }
-    if let Some(id) = planet {
-        nav.selection = Some(Selection::Planet(id));
-    }
-    if nav.selected_planet(new).is_none() {
-        nav.following = false;
     }
 }

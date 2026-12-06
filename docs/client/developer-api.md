@@ -1,7 +1,7 @@
 # Native developer API and CLI
 
 This is the native client's local developer interface, not the
-[galaxy backend](../server/backend.md) on port 4321. It provides cached state,
+[server shell](../server/backend.md) on port 4321. It provides cached state,
 performance diagnostics, command discovery, application commands and screenshots.
 See [diagnostics](devtools.md#snapshots-and-measurement-meaning) for snapshot
 timing/meaning and [object search](../simulation/search.md) for the engine.

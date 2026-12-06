@@ -81,8 +81,8 @@ The Bevy/egui client in `crates/client`:
 
 - [Information overlay](shared/information-overlay.md): lists, stable task
   slots, pages, assigned stars and the relationship between tasks and planets.
-- [Galaxy backend](server/backend.md): demo serving, polling, configuration,
-  network exposure and the boundary with the native developer API.
+- [Server shell](server/backend.md): the health-only placeholder for future
+  multiplayer, its configuration and the boundary with the developer API.
 
 ## Plans and history
 

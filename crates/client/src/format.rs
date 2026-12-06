@@ -181,7 +181,7 @@ pub fn civil_date(ms: i64) -> (i64, &'static str, i64) {
 }
 
 pub fn due_short(ms: i64) -> String {
-    let days = (ms - crate::network::now_ms()) as f64 / 86_400_000.0;
+    let days = (ms - now_ms()) as f64 / 86_400_000.0;
     if days.abs() < 1.0 {
         "Today".into()
     } else if days < 0.0 {
@@ -220,6 +220,13 @@ pub fn si(n: f64) -> String {
         n if n >= 1e3 => format!("{:.0}k", n / 1e3),
         n => format!("{n:.0}"),
     }
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as i64
 }
 
 #[cfg(test)]
