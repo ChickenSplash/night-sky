@@ -69,10 +69,13 @@ impl CoverageSample {
             if accessible > 0.0 {
                 record(format!("protected_fraction:{}", m.id()), protected / mass);
                 // Long-term escape spares the protected supply. Blow-off of
-                // an unbound steam column does not: all water exchanges.
+                // an unbound steam column does not: all water exchanges. Nor
+                // does photolysis of a bare planet's runaway steam.
+                let runaway = p.body.initial_result.record.surface == "rock"
+                    && retained.mass_kg(Material::Hydrogen) == 0.0;
                 assert!(
                     retained.mass_kg(m) >= protected * (1.0 - 1e-13)
-                        || (m == Material::Water && p.body.blowoff.mass_kg(m) > 0.0),
+                        || (m == Material::Water && (p.body.blowoff.mass_kg(m) > 0.0 || runaway)),
                     "{} {m:?}: protected material lost",
                     p.id()
                 );
@@ -639,7 +642,7 @@ fn planet_dump() {
         .and_then(|n| n.parse().ok())
         .unwrap_or(SYSTEMS_PER_COMPONENT);
     let mut out = String::from(
-        "system\tcomponent\thost\thost_mass\tindex\ta_au\tflux\tmass\theavy\tsource_hhe\thhe\twater\tradius\tclass\tage\tteq\tsurface\tsurface_t\tbar\tgas\tgas_fraction\te\tformed_au\n",
+        "system\tcomponent\thost\thost_mass\tindex\ta_au\tflux\tmass\theavy\tsource_hhe\thhe\twater\tradius\tclass\tage\tteq\tsurface\tsurface_t\tbar\tgas\tgas_fraction\te\tformed_au\tmergers\tspin_h\tspin\tperiod_h\n",
     );
     for component in Component::ALL {
         for index in 0..systems {
@@ -659,7 +662,7 @@ fn planet_dump() {
                 });
                 writeln!(
                     out,
-                    "{key}\t{component:?}\t{}\t{:.4}\t{}\t{:.5}\t{:.5e}\t{:.5e}\t{:.5e}\t{:.4e}\t{:.4e}\t{:.4e}\t{:.4}\t{}\t{:.4}\t{:.1}\t{}\t{:.1}\t{:.4e}\t{}\t{:.3}\t{:.4}\t{:.5}",
+                    "{key}\t{component:?}\t{}\t{:.4}\t{}\t{:.5}\t{:.5e}\t{:.5e}\t{:.5e}\t{:.4e}\t{:.4e}\t{:.4e}\t{:.4}\t{}\t{:.4}\t{:.1}\t{}\t{:.1}\t{:.4e}\t{}\t{:.3}\t{:.4}\t{:.5}\t{}\t{:.4e}\t{}\t{:.4e}",
                     p.host,
                     system.mass(&p.host),
                     p.index,
@@ -681,6 +684,14 @@ fn planet_dump() {
                     top.map_or(0.0, |g| g.mole_fraction),
                     b.orbit.eccentricity,
                     b.formation_distance_au,
+                    b.mergers,
+                    b.spin.period_hours,
+                    if b.spin.locked {
+                        "1:1".to_owned()
+                    } else {
+                        b.spin.resonance.map_or("free".to_owned(), |[p, q]| format!("{p}:{q}"))
+                    },
+                    crate::period_seconds(&b.orbit, system.mass(&p.host)) / 3_600.0,
                 )
                 .unwrap();
             }

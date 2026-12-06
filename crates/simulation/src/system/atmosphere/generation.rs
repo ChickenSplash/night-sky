@@ -32,7 +32,8 @@ const XUV_SATURATED_RATIO: f64 = 3.16e-4;
 
 /// Fill only after the entire stellar hierarchy and final stable orbits exist.
 /// Retention installs each planet's structure, atmosphere and spin together
-/// from one result. It never changes orbital placement or formation inventories.
+/// from one result. Tides may damp eccentricity first; nothing else changes
+/// orbital placement or formation inventories.
 pub(crate) fn populate(bodies: &mut Bodies, age_gyr: f64) {
     let system = StarSystem {
         id: String::new(),
@@ -45,6 +46,7 @@ pub(crate) fn populate(bodies: &mut Bodies, age_gyr: f64) {
     };
     let samples = stellar_samples(&system);
     for hosted in &mut bodies.planets {
+        crate::system::generation::circularise(&mut hosted.body, age_gyr);
         let heating = heating(&system, &samples, &hosted.host, hosted.body.orbit, age_gyr);
         let id = hosted.id();
         let mut rng = Rng::new(&format!("{id}:atmosphere:v1"));

@@ -233,7 +233,8 @@ fn formation_water_follows_the_proposed_snow_line_not_relocated_orbit() {
             continue;
         }
         let formed = formation(&star_id("list", page));
-        for body in bodies {
+        // A merger carries its partner's water from wherever that formed.
+        for body in bodies.iter().filter(|b| b.mergers == 0) {
             use crate::system::composition::Material;
             let source = body.budget.source();
             let heavy = source.total_mass_kg()
@@ -269,7 +270,8 @@ fn spins_follow_tides_and_physical_envelopes() {
                     body.mass_earth,
                     body.radius_km,
                 );
-                assert!((9.0..=15.0).contains(&spin.period_hours) || spin.period_hours == fastest);
+                // Born at 9 to 15 hours; tides only slow it.
+                assert!(spin.period_hours >= 9.0 || spin.period_hours == fastest);
             }
             if spin.tilt_rad > PI / 2.0 {
                 retrograde += 1;
@@ -363,8 +365,15 @@ fn inventories_match_final_structure_and_regenerate_independently_of_order() {
                 // Spin draws and structure must not use the compatibility label.
                 let mut renamed = body.clone();
                 renamed.class = Class::WaterRich;
-                let spin =
-                    |b: &Body| planet_spin(&mut Rng::new("same-spin"), b, actual.mass(&a.host));
+                let spin = |b: &Body| {
+                    planet_spin(
+                        &mut Rng::new("same-spin"),
+                        b,
+                        actual.mass(&a.host),
+                        4.5,
+                        0.0,
+                    )
+                };
                 assert_eq!(spin(body), spin(&renamed));
             }
             for (host, planets) in actual.by_host() {
@@ -409,4 +418,95 @@ fn lonely_planets_are_eccentric_and_some_giants_migrated() {
         mean(&many)
     );
     assert!(migrated > 0);
+}
+
+#[test]
+fn unstable_neighbours_merge_close_in_and_are_lost_far_out() {
+    // Collisions happen where orbits are fast: a larger share of close-in
+    // planets have merged than of distant ones, and a merger adds both
+    // planets' material.
+    let ([mut near, mut near_merged], [mut far, mut far_merged]) = ([0, 0], [0, 0]);
+    for (_, _, _, planets) in hosted() {
+        for body in &planets {
+            let merged = body.mergers > 0;
+            if merged {
+                assert!(body.mass_earth <= body.formation_mass_earth);
+            }
+            let a = body.orbit.semi_major_au;
+            if a < 0.3 {
+                near += 1;
+                near_merged += usize::from(merged);
+            } else if a > 3.0 {
+                far += 1;
+                far_merged += usize::from(merged);
+            }
+        }
+    }
+    let share = |merged: usize, all: usize| merged as f64 / all as f64;
+    assert!(near_merged > 0 && far > 0);
+    assert!(
+        share(near_merged, near) > 1.5 * share(far_merged, far),
+        "{near_merged}/{near} close in, {far_merged}/{far} far out"
+    );
+}
+
+#[test]
+fn tides_lock_with_age_and_planet_and_resonate_when_eccentric() {
+    let earth = systems()
+        .flatten()
+        .find(|b| {
+            b.class == Class::Rocky
+                && (0.7..1.5).contains(&b.mass_earth)
+                && b.physical().h_he_mass_fraction == 0.0
+        })
+        .unwrap();
+    let giant = systems()
+        .flatten()
+        .find(|b| b.physical().h_he_mass_fraction > 0.5 && b.mass_earth > 100.0)
+        .unwrap();
+    let spin = |body: &Body, star: f64, a: f64, e: f64, age: f64, bar: f64| {
+        let mut body = body.clone();
+        body.orbit.semi_major_au = a;
+        body.orbit.eccentricity = e;
+        planet_spin(&mut Rng::new("tides"), &body, star, age, bar)
+    };
+    // An Earth around the Sun spins freely; in a red dwarf's habitable zone
+    // it is locked, unless young.
+    let free = spin(&earth, 1.0, 1.0, 0.02, 4.5, 0.0);
+    assert!(!free.locked && free.period_hours < 100.0);
+    assert!(spin(&earth, 0.2, 0.08, 0.02, 4.5, 0.0).locked);
+    assert!(!spin(&earth, 0.2, 0.08, 0.02, 0.005, 0.0).locked);
+    // Eccentric orbits hold Mercury's 3:2, or 2:1.
+    assert_eq!(
+        spin(&earth, 0.2, 0.08, 0.2, 4.5, 0.0).resonance,
+        Some([3, 2])
+    );
+    assert_eq!(
+        spin(&earth, 0.2, 0.08, 0.35, 4.5, 0.0).resonance,
+        Some([2, 1])
+    );
+    // Thick air keeps a Venus turning slowly instead of locked.
+    let venus = spin(&earth, 1.0, 0.72, 0.01, 4.5, 90.0);
+    assert!(!venus.locked && venus.period_hours > 1_000.0);
+    // Giants dissipate little: a hot Jupiter locks, a warm one does not; an
+    // eccentric hot one turns faster than it orbits.
+    assert!(spin(&giant, 1.0, 0.05, 0.01, 4.5, 0.0).locked);
+    assert!(!spin(&giant, 1.0, 0.3, 0.01, 4.5, 0.0).locked);
+    let fast = spin(&giant, 1.0, 0.05, 0.2, 4.5, 0.0);
+    let mut orbit = giant.orbit;
+    orbit.semi_major_au = 0.05;
+    assert!(fast.period_hours < crate::period_seconds(&orbit, 1.0) / 3_600.0);
+    // Close-in orbits circularise; distant ones keep their eccentricity.
+    let mut close = earth.clone();
+    close.orbit.semi_major_au = 0.02;
+    close.free_eccentricity = 0.3;
+    close.circularisation_gyr = circularisation_gyr(&close, 0.2);
+    circularise(&mut close, 4.5);
+    assert!(close.orbit.eccentricity < 0.01);
+    let mut far = earth.clone();
+    far.orbit.semi_major_au = 1.0;
+    far.free_eccentricity = 0.3;
+    far.circularisation_gyr = circularisation_gyr(&far, 1.0);
+    circularise(&mut far, 4.5);
+    assert!(far.orbit.eccentricity > 0.299);
 }

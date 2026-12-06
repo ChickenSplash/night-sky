@@ -25,11 +25,12 @@ seed helpers, object identities and photometry stay at the crate root; see
 - [Stars and multiple systems](simulation/stars.md): spectral labels, mass/age
   generation, evolved stars, companions, barycentres and stability zones.
 - [Planetary systems](simulation/planetary-systems.md): generation sequence,
-  snow line, tabulated radii, Hill spacing, resonances, spins and stable body IDs.
+  formation priors (the disc, gas accretion and late assembly, H/He loss),
+  dynamics, snow line, Hill spacing, resonances, spins and stable body IDs.
 - [Physical atmospheres](simulation/atmospheres.md): initial retention/generation,
   gas mixtures, reference pressure levels, isothermal columns and their limits.
 - [Material inventories and structure](simulation/planet-composition.md): conserved
-  formation/retained budgets, approximate generated radii, bounded H/He retention
+  formation/retained budgets, approximate generated radii, the population census
   and separate headless dry/water radial solvers, protected traces in dry and
    water-bearing hosts and atmosphere coupling. Each live planet carries one
    synchronous result for its lifetime, which decides surface temperature,
@@ -99,9 +100,12 @@ The Bevy/egui client in `crates/client`:
   per-planet rendering work, validation history and explicitly deferred follow-ups.
 - [Planet surfaces](plans/planet-surfaces.md): bodies flattened by their spin,
   landing on the ground, then geology, water and giants' depths.
-- [Planet generation](plans/planet-generation.md): one physical model for fast
-  and layered results (speed and the single surface decision done; table and
-  formation priors proposed).
+- [Planet generation](plans/planet-generation.md): complete. One physical model
+  for fast and layered results, the G4 formation priors with before and after
+  censuses, and the deferred list.
+- [Galaxy population](plans/galaxy-population.md): proposed. Remove the task
+  overlay, then mass-first stars from evolutionary tracks, brown dwarfs,
+  neutron stars, black holes, rogue planets and moons, in stages S1 to S7.
 - [Planet composition replacement](plans/planet-composition.md): rock-and-water
   prototype first, completed headless foundation, conserved-region contract, then
   envelopes and default cutover. Methane physics is parked on its own branch.

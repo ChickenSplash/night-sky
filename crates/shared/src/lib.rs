@@ -96,6 +96,10 @@ pub struct Spin {
     /// Rotation synchronised with the orbit: one face always towards the star.
     #[serde(default)]
     pub locked: bool,
+    /// Turns per orbits in a spin-orbit resonance other than 1:1, such as
+    /// Mercury's 3:2.
+    #[serde(default)]
+    pub resonance: Option<[u32; 2]>,
 }
 
 /// A generated planet, with the task mapped onto it, if any.
@@ -132,7 +136,20 @@ pub struct Planet {
     /// Period ratio with the next planet in, outer:inner.
     pub resonance: Option<[u32; 2]>,
     pub spin: Spin,
+    /// How it came to be where it is; absent in older or hand-built records.
+    #[serde(default)]
+    pub history: Option<History>,
     pub task: Option<Task>,
+}
+
+/// A planet's dynamical history after its disc dispersed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct History {
+    /// Semi-major axis where it formed. Far from today's orbit means it
+    /// migrated through the disc or was scattered.
+    pub formed_au: f64,
+    /// Planets that collided with it and merged into it.
+    pub mergers: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

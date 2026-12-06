@@ -23,6 +23,8 @@ pub const BOIL_OFF_STEPS: u8 = 20;
 /// Tunable exposure/outgassing priors, not measured partition coefficients.
 pub const ACCESSIBLE_WATER_FRACTION: f64 = 1e-5;
 pub const ACCESSIBLE_SECONDARY_FRACTION: f64 = 0.1;
+/// Water destroyed per kilogram of hydrogen lost: the oxygen stays behind.
+pub const WATER_PER_HYDROGEN: f64 = 9.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RetentionSolve {
@@ -60,7 +62,65 @@ pub(super) fn reconcile(
     formation: &Budget,
     forcing: &Forcing,
 ) -> Result<(Budget, Fallback, RetentionSolve), RetentionError> {
-    reconcile_in(formation, forcing, STEPS)
+    let (budget, physical, solve) = reconcile_in(formation, forcing, STEPS)?;
+    let envelope =
+        budget.retained().mass_kg(Material::Hydrogen) + budget.retained().mass_kg(Material::Helium);
+    if envelope > 0.0 {
+        return Ok((budget, physical, solve));
+    }
+    let lost_kg = photolysed_water_kg(&physical, forcing).min(
+        budget
+            .reservoir(Reservoir::CondensedVolatiles)
+            .mass_kg(Material::Water),
+    );
+    if lost_kg <= 0.0 {
+        return Ok((budget, physical, solve));
+    }
+    let condensed = budget.reservoir(Reservoir::CondensedVolatiles);
+    let condensed = Inventory::new(&Material::ALL.map(|m| {
+        let mass = condensed.mass_kg(m);
+        (
+            m,
+            if m == Material::Water {
+                mass - lost_kg
+            } else {
+                mass
+            },
+        )
+    }))
+    .map_err(|_| RetentionError::InvalidInventory("dried volatiles"))?;
+    let budget = Budget::new(
+        *budget.source(),
+        *budget.reservoir(Reservoir::Interior),
+        condensed,
+        *budget.reservoir(Reservoir::Gas),
+    )
+    .map_err(|_| RetentionError::InvalidInventory("dried budget"))?;
+    let physical = structure::fallback::initial(&budget, &forcing.environment());
+    Ok((budget, physical, solve))
+}
+
+/// Water a bare planet in a runaway greenhouse has lost over its life.
+/// When the surface decision leaves no ocean, ice or frost, all its water is
+/// steam, lifted high where XUV splits it and the hydrogen escapes
+/// energy-limited, as Venus dried out. The oxygen is assumed to oxidise the
+/// crust; budgets permit no reactions, so it is not tracked. An H/He
+/// envelope shields the water, so this applies once it has gone. The planet
+/// is taken as steam for its whole life, which a host brightening on the
+/// main sequence overstates for planets near the inner edge.
+pub(crate) fn photolysed_water_kg(physical: &Fallback, forcing: &Forcing) -> f64 {
+    if physical.retained.mass_kg(Material::Water) <= 0.0
+        || !structure::fallback::decide::decide(physical, &forcing.environment())
+            .is_ok_and(|decided| decided.fallback.surface() == "rock")
+    {
+        return 0.0;
+    }
+    WATER_PER_HYDROGEN
+        * XUV_EFFICIENCY
+        * std::f64::consts::PI
+        * physical.radius_m.powi(3)
+        * forcing.xuv_fluence_j_m2(DISC_DISPERSAL_GYR.min(forcing.age_gyr), forcing.age_gyr)
+        / (GRAVITATIONAL_CONSTANT * physical.mass_kg())
 }
 
 fn reconcile_in(
@@ -256,7 +316,18 @@ pub(crate) fn finalise(
     body.retention_solve = solve;
     body.decision = prepared.decision;
     body.blowoff = prepared.blowoff;
-    body.spin = planet_spin(&mut Rng::new(&format!("{id}:spin:v2")), body, host_mass);
+    let surface_bar = environment
+        .atmosphere
+        .as_ref()
+        .filter(|air| air.reference_level == space_shared::AtmosphereReference::Surface)
+        .map_or(0.0, |air| air.pressure_pa / 1e5);
+    body.spin = planet_spin(
+        &mut Rng::new(&format!("{id}:spin:v3")),
+        body,
+        host_mass,
+        forcing.age_gyr,
+        surface_bar,
+    );
     environment
 }
 
@@ -290,6 +361,47 @@ mod tests {
     fn survival(budget: &Budget) -> f64 {
         let light = |i: &Inventory| i.mass_kg(Material::Hydrogen) + i.mass_kg(Material::Helium);
         light(budget.retained()) / light(budget.source())
+    }
+
+    #[test]
+    fn runaway_steam_dries_out_and_temperate_oceans_keep_their_water() {
+        let interior = Inventory::new(&[
+            (Material::Metal, 0.32 * EARTH_MASS_KG),
+            (Material::Silicate, 0.68 * EARTH_MASS_KG),
+        ])
+        .unwrap();
+        let condensed = Inventory::new(&[
+            (Material::Water, 5e-4 * EARTH_MASS_KG),
+            (Material::Nitrogen, 1e-6 * EARTH_MASS_KG),
+            (Material::CarbonDioxide, 1e-8 * EARTH_MASS_KG),
+        ])
+        .unwrap();
+        let earthlike = Budget::new(
+            interior.checked_add(&condensed).unwrap(),
+            interior,
+            condensed,
+            Inventory::default(),
+        )
+        .unwrap();
+        let water = |flux: f64| {
+            let (budget, _, _) = reconcile(&earthlike, &sunlike(flux, 4.5)).unwrap();
+            budget.retained().mass_kg(Material::Water) / earthlike.source().mass_kg(Material::Water)
+        };
+        let earth = water(1361.0);
+        assert!(earth > 0.99, "an Earth keeps its ocean: {earth}");
+        assert!(water(4.0 * 1361.0) < 0.01, "a hot Earth dries out");
+        // The same planet young and with weaker XUV keeps some of it.
+        let (young, _, _) = reconcile(
+            &earthlike,
+            &Forcing::new(5444.0, 5444.0, 0.3, 0.05)
+                .unwrap()
+                .with_xuv(5444.0 * 3e-5, 0.1)
+                .unwrap(),
+        )
+        .unwrap();
+        let kept =
+            young.retained().mass_kg(Material::Water) / earthlike.source().mass_kg(Material::Water);
+        assert!(kept > 0.1 && kept < 1.0, "kept {kept}");
     }
 
     #[test]
