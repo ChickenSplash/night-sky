@@ -270,7 +270,8 @@ fn spins_follow_tides_and_physical_envelopes() {
                     body.mass_earth,
                     body.radius_km,
                 );
-                assert!((9.0..=15.0).contains(&spin.period_hours) || spin.period_hours == fastest);
+                // Born at 9 to 15 hours; tides only slow it.
+                assert!(spin.period_hours >= 9.0 || spin.period_hours == fastest);
             }
             if spin.tilt_rad > PI / 2.0 {
                 retrograde += 1;
@@ -421,24 +422,32 @@ fn lonely_planets_are_eccentric_and_some_giants_migrated() {
 
 #[test]
 fn unstable_neighbours_merge_close_in_and_are_lost_far_out() {
-    // Collisions happen where orbits are fast: merged planets sit closer in
-    // than planets in general, and a merger adds both planets' material.
-    let (mut merged, mut all) = (Vec::new(), Vec::new());
+    // Collisions happen where orbits are fast: a larger share of close-in
+    // planets have merged than of distant ones, and a merger adds both
+    // planets' material.
+    let ([mut near, mut near_merged], [mut far, mut far_merged]) = ([0, 0], [0, 0]);
     for (_, _, _, planets) in hosted() {
         for body in &planets {
-            all.push(body.orbit.semi_major_au);
-            if body.mergers > 0 {
-                merged.push(body.orbit.semi_major_au);
+            let merged = body.mergers > 0;
+            if merged {
                 assert!(body.mass_earth <= body.formation_mass_earth);
+            }
+            let a = body.orbit.semi_major_au;
+            if a < 0.3 {
+                near += 1;
+                near_merged += usize::from(merged);
+            } else if a > 3.0 {
+                far += 1;
+                far_merged += usize::from(merged);
             }
         }
     }
-    let median = |v: &mut Vec<f64>| {
-        v.sort_by(f64::total_cmp);
-        v[v.len() / 2]
-    };
-    assert!(!merged.is_empty());
-    assert!(median(&mut merged) < median(&mut all));
+    let share = |merged: usize, all: usize| merged as f64 / all as f64;
+    assert!(near_merged > 0 && far > 0);
+    assert!(
+        share(near_merged, near) > 1.5 * share(far_merged, far),
+        "{near_merged}/{near} close in, {far_merged}/{far} far out"
+    );
 }
 
 #[test]

@@ -2,16 +2,15 @@
 
 ## Status and goal
 
-**G1 and G2 complete, 14 November 2026. G3 steps 1 to 3 and 4.1 to 4.3
-complete, 16 November 2026. Steps 4.4 and 4.5 are replaced by "Layers from
-the table" (decision of 16 November 2026), implemented 17 November 2026 with
-the swap deleted and checked in the game. G4 items 1 (gas loss), 2 (gas
-accretion), 3 (disc budget) and 4 (planet count) implemented 2 December 2026,
-with a tuning pass for the radius valley and a two-disc change for variety
-within systems and items 5 to 7 (refractory mix, volatile mix, dynamics) the
-same day, then item 8 (spin and tidal circularisation), steam drying,
-collision mergers and planet history in the inspector. All of G4 is
-implemented; it was given a quick look in the game after item 4, not since.**
+**Complete, 3 December 2026.** G1 and G2 complete 14 November 2026. G3
+steps 1 to 3 and 4.1 to 4.3 complete 16 November 2026; steps 4.4 and 4.5 were
+replaced by "Layers from the table" (decision of 16 November 2026),
+implemented 17 November 2026 with the swap deleted and checked in the game.
+G4 items 1 to 8 implemented 2 December 2026, with a radius-valley tuning pass,
+two discs per host, steam drying, collision mergers and planet history in the
+inspector. Item 9 (late assembly) followed on 3 December 2026 after a look in
+the game found Earth-mass planets mostly buried under thin H₂ envelopes.
+What is left is listed under [deferred](#deferred).**
 Current behaviour
 is described in [planetary systems](../simulation/planetary-systems.md) and the
 [composition guide](../simulation/planet-composition.md).
@@ -894,7 +893,7 @@ from G3 depends only on structure physics, so none of these needs it rebuilt.
 
 ### Item 1 result, gas loss, 2 December 2026
 
-Implemented as described in [H/He loss](../simulation/planet-composition.md#hhe-loss):
+Implemented as described in [H/He loss](../simulation/planetary-systems.md#hhe-loss):
 a boil-off floor (hydrogen binding of 20 kT, complete for a bare body under
 it, partial for a puffy envelope), then energy-limited XUV loss stepped over
 24 log-spaced intervals from disc dispersal to the system's age. The Jeans-like
@@ -936,7 +935,7 @@ envelope" means source H/He of at least 0.1% of mass.
 ### Item 2 result, gas accretion, 2 December 2026
 
 Implemented as described in
-[formation priors](../simulation/planet-composition.md#formation-priors-and-retained-structure):
+[formation priors](../simulation/planetary-systems.md#formation-priors-and-retained-structure):
 a cooling-limited gas ratio rising with core mass, disc lifetime and distance,
 running away to a disc-limited giant at a ratio of 0.5. The 5.5-decade
 log-uniform ratio is gone. One disc lifetime is drawn per host.
@@ -985,7 +984,7 @@ Planets per radius bin, in Earth radii, at 1 to 10 Earth fluxes:
 
 Done together, since with a budget "how many" and "how massive" are one
 question. Implemented as described in
-[the disc](../simulation/planet-composition.md#the-disc): each host draws a
+[the disc](../simulation/planetary-systems.md#the-disc): each host draws a
 metallicity from its galactic component and age, a budget of solids scaling
 with host mass and metallicity, a typical core mass, an orbit spacing and an
 extent. Planets are placed until one of them runs out. The uniform 7 to 14
@@ -1107,7 +1106,7 @@ of the census (`planet_dump`, an ignored test) confirmed it:
 - **Heavy hosts were giant factories.** 59% of hosts over 1.5 solar masses
   had two or more giants, 32% three or more.
 
-Changes (described in [the disc](../simulation/planet-composition.md#the-disc)):
+Changes (described in [the disc](../simulation/planetary-systems.md#the-disc)):
 
 - Each disc has an inner and an outer budget. The inner share is uniform
   0.02 to 0.7, standing for when an outer core dammed the solids drifting
@@ -1167,7 +1166,7 @@ has an inner planet of at least 2 Earth masses.
 ### Item 5 result, refractory mix, 2 December 2026
 
 Implemented as described in
-[formation priors](../simulation/planet-composition.md#formation-priors-and-retained-structure):
+[formation priors](../simulation/planetary-systems.md#formation-priors-and-retained-structure):
 each disc draws a core mass fraction of 0.31 ± 0.04 (0.06 lower in the
 alpha-enhanced thick disc and halo), and its planets sit within ± 0.03 of
 it, except Mercury-like stripped mantles (2%, up to 10% close in) and
@@ -1199,7 +1198,7 @@ Census after the two-disc change and after item 5
 ### Item 6 result, volatile mix by distance, 2 December 2026
 
 Implemented as described in
-[formation priors](../simulation/planet-composition.md#formation-priors-and-retained-structure):
+[formation priors](../simulation/planetary-systems.md#formation-priors-and-retained-structure):
 ice lines at 3, 10 and 15 snow-line distances for CO₂, CH₄ and N₂ raise the
 secondary share outward (median about elevenfold) and shift the mix from
 rock-outgassed CO₂ and N₂ to CO₂ ice, then CH₄, then N₂. Argon keeps about
@@ -1348,6 +1347,45 @@ orbits, which the old model lacked.
 - Not done: obliquity tides (Cassini states), spin of moons, and stellar
   tides on the star.
 
+### Item 9 result, late assembly, 3 December 2026
+
+Found in the game: in `TS 1e01000002-2-286`, most planets, even near Earth's
+mass, were sub-Neptunes under hydrogen. The census agreed. Every core of 0.5
+to 2 Earth masses was born with 0.2 to 0.6% H/He, and nothing removed it
+beyond about 1 AU, so 62% of them were H₂-dominated and only 125 Venus-like
+worlds existed in 12,345 planets.
+
+The cause was a missing process: small cores mostly finish growing by giant
+impacts after the gas disc has gone, so they never gather an envelope. Now
+each core finishes late with a chance falling steeply with core mass, from
+84% at one Earth mass to 2% at four (inside the snow line, 3 Myr disc), and a
+late core gathers no H/He
+([formation priors](../simulation/planetary-systems.md#formation-priors-and-retained-structure)).
+
+| Measure (census) | Before | After |
+| --- | --- | --- |
+| Planets of 0.5 to 2 Earth masses, main gas H₂ / N₂ / CO₂ | 62% / 25% / 12% | 25% / 52% / 17% |
+| Same, 2 to 5 Earth masses (sub-Neptune cores) | 88% / 8% / 4% | 79% / 13% / 7% |
+| 0.3 to 3 Earth masses, H₂ main gas: hot / temperate / cold | 14% / 50% / 86% | 8% / 21% / 36% |
+| Temperate 0.5 to 2 Earth masses round Sun-like hosts, H₂ | 79% (57) | 31% (45) |
+| Systems with over half their planets H₂-dominated | 636 of 1,697 | 270 |
+| Venus-like (CO₂ over 10 bar) / oceans under N₂ or CO₂ | 125 / 291 | 239 / 477 |
+| Classes: rocky / water-rich / sub-Neptune / envelope world | 47 / 13 / 30 / 6% | 56 / 19 / 16 / 6% |
+
+- Temperate surfaces (0.3 to 3 Earth masses): rock 27% to 41%, ice 11% to
+  15%, ocean 6% to 9%, envelope 49% to 21%. Cold ones gain frost (9% to 45%).
+- Gas giants and envelope worlds barely change: their cores are well above
+  the late-assembly range.
+- Close-in sub-Neptunes thin out, so the radius valley is no more visible than
+  before (still no second peak).
+- Fixed while testing: a giant scattered inward kept its outer neighbour's
+  resonance tag although the period ratio no longer held. Resonances now
+  clear when either planet has moved.
+- Core-powered mass loss was dropped from this item: at temperate and cold
+  orbits the escaping flow is exponentially suppressed (the Bondi radius is
+  30 or more planet radii), so it would not change what was seen. It still
+  matters close in, for the radius valley.
+
 ### Variety targets
 
 Realism must not flatten the population. Each G4 census reports the share of
@@ -1364,6 +1402,24 @@ these outcomes, and a change that removes one needs a stated reason:
 
 Variety is measured, not assumed: the census prints these shares per galactic
 component, host mass band and age band, with one named example ID for each.
+
+## Deferred
+
+Collected from the item results above; none blocks rendering work.
+
+- **Radius valley:** shallower than observed, with no second peak.
+  Core-powered mass loss is not modelled.
+- **Halo systems:** 0.05 Earth masses per planet, since disc solids scale
+  directly with metallicity.
+- **Metallicity:** not stored on the star or shown in the inspector; it sets
+  only the alpha-enhanced metal shift, not the metal share directly.
+- **Impacts:** do not strip mantles or envelopes; migrating giants remove the
+  planets in their path instead of swallowing them.
+- **Chemistry:** no abiotic O₂ from photolysed water, no carbon-rich
+  "super-Venus" mixes.
+- **Dynamics:** no Kozai cycles from companions, obliquity tides (Cassini
+  states) or stellar tides.
+- **Disc:** its lifetime does not set the 3 Myr dispersal age used by H/He loss.
 
 ## Out of scope
 

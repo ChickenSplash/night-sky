@@ -366,7 +366,7 @@ unresolved top remains behind the opaque gas proxy, with no false reference-grou
 mesh or airless disc-rim sprites. Ground cache identities include the active
 physical revision as well as shape, so geometry/material revisions cannot reuse
 old terrain work.
-Supported [condensed-boundary atmospheres](../simulation/planet-composition.md#supported-approximate-condensed-boundaries)
+Supported [condensed-boundary atmospheres](../simulation/planet-composition.md#coupling-domain-and-explicit-approximations)
 instead draw ground at the boundary, with gas density and scattering scaled by
 the full boundary pressure, so a dense column is optically thicker rather than
 only relabelled. No cloud deck is inferred from that pressure.

@@ -19,6 +19,16 @@ pub const LIGHT_CORE_EARTH: f64 = 1.5;
 /// An envelope about half the core's mass contracts under its own weight and
 /// accretion runs away. The core mass that reaches this is the critical mass.
 pub const RUNAWAY_GAS_RATIO: f64 = 0.5;
+/// Core mass, in Earth masses, at which half of all cores finish growing
+/// while the gas disc of `LATE_ASSEMBLY_DISC_MYR` is still there, inside
+/// the snow line and far beyond it. The rest finish by giant impacts after
+/// the gas has gone and hold no primordial envelope, as Earth, Venus and
+/// Mars did. Cores grow faster from pebbles beyond the snow line.
+pub const LATE_ASSEMBLY_CORE_EARTH: [f64; 2] = [1.5, 1.0];
+/// Disc lifetime the half-way core masses above refer to.
+pub const LATE_ASSEMBLY_DISC_MYR: f64 = 3.0;
+/// How sharply the chance of finishing late falls with core mass.
+pub const LATE_ASSEMBLY_STEEPNESS: f64 = 4.0;
 /// Gas discs last a few million years.
 pub const DISC_LIFETIME_MYR: [f64; 2] = [1.0, 10.0];
 /// Solids that end up in planets around a Sun-like star of solar metallicity,
@@ -199,6 +209,17 @@ pub(crate) fn gas_ratio(heavy_earth: f64, snow_distances: f64, disc_myr: f64, sc
         * scatter
 }
 
+/// Chance that a core of `heavy_earth` finished growing only after the gas
+/// disc dispersed, so gathered no primordial H/He. Small cores mostly
+/// assemble by giant impacts over tens of millions of years; a longer-lived
+/// disc and faster pebble growth past the snow line (`ice`, 0 to 1) let more
+/// of them finish inside the gas.
+pub(crate) fn late_assembly_chance(heavy_earth: f64, ice: f64, disc_myr: f64) -> f64 {
+    let [inner, outer] = LATE_ASSEMBLY_CORE_EARTH;
+    let half = (inner + (outer - inner) * ice) * (LATE_ASSEMBLY_DISC_MYR / disc_myr).sqrt();
+    1.0 / (1.0 + (heavy_earth / half).powf(LATE_ASSEMBLY_STEEPNESS))
+}
+
 /// Draw heavy material from what the disc has left, then the gas its core
 /// could gather. `None` when too little is left to make a planet.
 pub(super) fn draw(
@@ -295,7 +316,9 @@ pub(super) fn draw(
     // Lighter hosts have lighter discs.
     let runaway =
         (rng.log_range(1.0, 100.0) * host_mass.min(1.0) * disc_myr / 3.0).max(RUNAWAY_GAS_RATIO);
+    let in_gas = !rng.chance(late_assembly_chance(heavy, ice, disc_myr));
     let gas_ratio = onset
+        * f64::from(u8::from(in_gas))
         * if cooling < RUNAWAY_GAS_RATIO {
             cooling
         } else {
@@ -369,6 +392,24 @@ pub(super) fn classify(physical: &space_shared::PlanetPhysical) -> Class {
 mod tests {
     use super::*;
     use crate::system::composition::Reservoir;
+
+    #[test]
+    fn small_cores_mostly_finish_after_the_gas_has_gone() {
+        let chance = late_assembly_chance;
+        // Earth-mass cores inside the snow line mostly miss the gas;
+        // sub-Neptune cores mostly do not.
+        assert!(chance(0.5, 0.0, 3.0) > 0.95);
+        assert!(chance(1.0, 0.0, 3.0) > 0.8);
+        assert!(chance(4.0, 0.0, 3.0) < 0.05);
+        // Half way at the stated core mass for the reference disc.
+        assert!(
+            (chance(LATE_ASSEMBLY_CORE_EARTH[0], 0.0, LATE_ASSEMBLY_DISC_MYR) - 0.5).abs() < 1e-12
+        );
+        // Faster growth past the snow line and longer-lived discs both let
+        // more cores finish inside the gas.
+        assert!(chance(1.0, 1.0, 3.0) < chance(1.0, 0.0, 3.0));
+        assert!(chance(1.0, 0.0, 10.0) < chance(1.0, 0.0, 1.0));
+    }
 
     #[test]
     fn ordered_descriptions_do_not_assert_phase_or_dynamical_clearing() {

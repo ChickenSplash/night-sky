@@ -2851,208 +2851,6 @@ The mixture/giant approximations have no established statistical uncertainty;
 temperature, differentiation, entropy and phase errors can be substantial.
 The deterministic calibration census and its limits are recorded below.
 
-## Formation priors and retained structure
-
-`generation/materials.rs` isolates tunable population heuristics. These are not
-observationally fitted disc-accretion models. For proposed formation distance
-`x=a/snow`, ice availability is `I=x⁴/(1+x⁴)`. The local typical core
-blends the disc's inner and outer typical cores as `inner^(1−I) × outer^I`,
-times `max(x,1)^0.75/(1+(x/5)²)`: beyond the snow line the mass a core reaches
-before it stops drawing in solids grows with distance, until the disc thins.
-Heavy mass is that typical core times a log-uniform 0.25–4, capped by what is
-left of the budget on its side of the snow line (see [the disc](#the-disc)). Water is `I × uniform(0.05,0.6)` of heavy mass.
-
-Secondary molecules follow ice lines like water's, at 3, 10 and 15 snow-line
-distances for CO₂, CH₄ and N₂ (about 70, 30 and 22 K; Öberg, Murray-Clay and
-Bergin 2011), each condensing as `I_i=(x/x_i)⁴/(1+(x/x_i)⁴)`:
-
-- **Share of heavy mass:** log-uniform 1e-7–0.003 from rock, times
-  `1 + 10 × mean(I_i)`, capped at 0.003, the structure model's trace
-  allowance. The median rises about elevenfold from inside the CO₂ line to
-  beyond the N₂ line; the cap stops the top of the range rising.
-- **Mix by weight:** CO₂ `c + 2 I_CO₂`, N₂ `(1−c) + 2 I_N₂`, CH₄
-  `0.01 + I_CH₄`, Ar 1% of the total, with `c` uniform 0.05–0.9 for gas
-  outgassed from rock.
-- NH₃ and CO are not separate materials: CO goes with N₂, which freezes at
-  nearly the same temperature, and ammonia is not drawn. The remainder is metal
-and silicate. Metal's share of rock (the core mass fraction) is the disc's own
-share plus a normal spread of 0.03, clamped to 0.1–0.5, except for rare
-outliers: a stripped mantle like Mercury's (metal 0.5–0.8) with a chance of 2%,
-rising to 10% close in as `0.02 + 0.08/(1+(x/0.2)²)`, and an iron-poor body like
-the Moon (metal 0.02–0.15) with a chance of 2%. No free O₂ is drawn.
-
-Heavy material starts in interior (rock/metal) or unresolved condensed volatiles
-(water/secondary molecules). This is an initial accounting allocation, not a
-solved phase state.
-
-### The disc
-
-Each host (a star or close pair) draws one disc from its own `{host}:disc`
-seed (`materials::Disc`). Everything its planets share comes from it, so
-neighbours resemble each other and the planet count is an outcome.
-
-| Quantity | Draw |
-| --- | --- |
-| Metallicity [Fe/H] | Normal about the birth component's mean, minus 0.03 dex per Gyr of age beyond 4.5: nucleus and nuclear disc +0.15 ± 0.3, arms +0.05 ± 0.15, thin disc 0 ± 0.2, bulge 0 ± 0.4, thick disc −0.6 ± 0.3, halo −1.5 ± 0.5. Clamped to −2.5…+0.5 |
-| Base | `30 M⊕ × 10^(0.3 N)`, `N` standard normal |
-| Inner share | Uniform 0.02–0.7: the solids that drift inside the snow line before an outer core dams them |
-| Outer solids | Base × (1 − share) × `min(M_host, 2)` × `10^[Fe/H]` |
-| Inner solids | Base × share × `min(M_host, 2)^0.3` × `10^(0.5 [Fe/H])` |
-| Typical cores | Each side's solids × its own log-uniform 0.05–0.25: many small planets or a few large. One planet then sits within a factor of four of its local typical core, so a system mixes sizes |
-| Metal share | Core mass fraction of rock: 0.31 ± 0.04 from the host's iron against magnesium and silicon, 0.06 lower for the alpha-enhanced thick disc and halo |
-| Spacing | Typical ratio of neighbouring orbits, log-uniform 1.25–2.8, with ±17% per pair |
-| Extent | Snow line × log-uniform 4–60 |
-| Lifetime | Log-uniform 1–10 Myr, divided by the host's mass above one solar mass (gas accretion) |
-
-The two budgets give systems their shape:
-
-- **Inner and outer differ.** A small inner share leaves a few Mercury- to
-  Earth-mass planets inside the snow line and giant cores beyond, as in the
-  Solar System; a large one makes a chain of super-Earths or sub-Neptunes
-  (Lambrechts et al. 2019). Cores beyond the snow line are typically several
-  times heavier than inside it.
-- **Host mass and metallicity act mostly on the outer disc.** Close-in
-  planets carry about the same heavy mass round M dwarfs as round Sun-like
-  stars and are still found round metal-poor stars (Mulders, Pascucci and
-  Apai 2015; Petigura et al. 2018), while giants need massive, metal-rich
-  discs. Heavier stars' discs disperse sooner, which limits their giants.
-
-Planets are proposed outward. Each takes its heavy mass from what is left of
-the budget on its side of the snow line. When the inner budget runs out, the
-next planet is placed just beyond the snow line (a gap like the asteroid
-belt's) and draws from the outer budget. Placement stops when under a Pluto
-mass (0.0022 Earth masses) of the outer budget remains or would be drawn,
-when the next orbit lies beyond the disc's extent, the companion limit or
-1,000 AU, or at 14 planets. Hill spacing can still push an orbit
-outward from where it was proposed. Systems with spacing under 1.45 are
-dynamically cold (low eccentricity and inclination) and half of them are
-resonant chains.
-
-Not modelled: migration, and pebble or planetesimal accretion as processes.
-The metallicity is not yet stored on the star or shown in the inspector.
-
-**Gas accretion.** A core gathers gas only as fast as its envelope can cool, so
-the gas/heavy mass ratio follows a cooling-limited law (`materials::gas_ratio`):
-
-`0.06 × L × (M_heavy/5)^p × τ^0.4 × clamp(x^0.4, 0.3, 3) × scatter`
-
-- `τ` is the gas disc's lifetime in Myr, log-uniform 1 to 10, drawn once per
-  host (`{host}:disc`) so neighbours share it.
-- The distance term gives colder, more distant gas a larger envelope.
-- `scatter` is log-uniform from a third to three, standing for opacity and
-  when the core formed.
-- `p` is 1.7 from 5 Earth masses up, the cooling law's steep rise towards
-  runaway, and 0.6 below. What a lighter core keeps once the disc has gone
-  depends only weakly on its mass: a few percent, not a trace. A steep fall
-  there forms envelopes of 0.1% to 1%, which sit at 1.5 to 2 Earth radii and
-  fill the radius valley.
-- `L = min(1, M_heavy/1.5)⁴` leaves a core under 1.5 Earth masses, whose pull
-  barely reaches past its surface, next to no gas.
-- `onset=clamp((M_protected-0.1)/0.1,0,1)` still excludes unsupported
-  small-envelope bodies. `M_protected` subtracts all accessible
-  water/secondary material from heavy mass, so subsequent escape cannot move a
-  trace envelope below the 0.1 Earth-mass domain.
-
-When the ratio reaches 0.5 the envelope contracts under its own weight and
-accretion **runs away**. The core mass at which that happens is the critical
-core mass: about 13 Earth masses at the snow line for a 3 Myr disc with no
-scatter, about 27 close in and 7 far out, lower for long-lived discs. A runaway
-planet's ratio is set by the disc instead:
-`max(0.5, log_uniform(1,100) × min(M_host,1) × τ/3)`, from a Neptune caught as
-the gas left to a giant of several Jupiter masses. Lighter hosts have lighter
-discs. Nothing is drawn between a contracting envelope and a runaway.
-
-These are formation priors, not a disc-accretion simulation: no migration, no
-gap opening, no competition between neighbours for gas, and the disc lifetime
-does not yet set the 3 Myr dispersal age used by [H/He loss](#hhe-loss).
-Gas is 75% H₂ and
-25% He by mass, limited to 3,900 minus heavy mass in
-Earth units, within the structure domain. All allocations are scaled together if formation
-mass exceeds 0.4% of current host mass. The recomputed sum is the source budget.
-
-The formation mass sets conservative Hill spacing. Two algebraic inequality
-solutions replace unbounded outward stepping; the host-mass cap keeps both
-denominators positive. Resonances and companion bounds still constrain final
-placement, and nothing is placed beyond 1,000 AU. The proposed formation location
-is retained even when spacing moves the final orbit outward. Evolved hosts keep
-their existing progenitor snow/inner scales rather than using present luminosity.
-
-Retention shares the cached 32-phase all-star heating and activity/history-weighted
-loss forcing. `system/forcing.rs` holds validated thermal/loss inputs, prepared
-before retention or atmosphere partition: flux, loss forcing, age, the original
-per-body seeded albedo and the hosts' XUV history. Its atmosphere-free
-environment adapter cannot import previous pressure, partition or boundary
-geometry into a trial. Derived atmosphere output is built separately from the
-same inputs.
-
-### H/He loss
-
-H/He is lost in two stages, both on `fallback::initial` structures (never
-`structure::derive` or a layered/EOS solve). Accessible secondary loss is applied
-first, using the fixed pre-loss source structure (see below), and is not
-iterated inside the H/He solve. All remaining heavy material enters every trial.
-
-**Boil-off.** Once the gas disc is gone, an envelope whose top is too weakly
-bound flows away. The measure is hydrogen's binding in units of thermal energy,
-`Λ = G M μ_H2 / (R k T_eq)`, with `T_eq` from the forcing (floored at 20 K) and
-`M`, `R` the trial structure's own. The floor is `Λ = 20`, equivalent to the
-planet reaching a tenth of its Bondi radius.
-
-- If the **bare** body (no H/He) is under the floor, it keeps nothing
-  (`RetentionSolve::BoiledOff`).
-- Otherwise, if the full envelope at disc dispersal (3 Myr, or the system's age
-  if younger) is under the floor, the kept share is bisected (20 steps, one
-  part in 10⁶) down to where the planet just meets it. The bare end is bound
-  and the full end is not, so a crossing is bracketed without a monotone
-  radius law.
-
-**Photoevaporation.** From disc dispersal to the system's age, energy-limited
-loss is stepped over 24 log-spaced intervals. Each step removes
-
-`Δm = ε π R³ Φ / (G M)`
-
-where `ε = 0.1`, `M` and `R` come from the fallback at the step's (geometric
-mean) age and current envelope, and `Φ` is the XUV energy per square metre
-received in the step. Because radius is re-read every step, a young inflated
-envelope loses fastest, and a thinning envelope can run away to a bare core:
-when the envelope is exhausted the planet is exactly bare, not asymptotically
-thin (`RetentionSolve::Integrated { steps }` with fewer than 24 steps).
-
-`Φ` integrates the hosts' XUV flux: `3.16×10⁻⁴` of each star's bolometric flux
-while its activity is saturated, then falling as the inverse of age. The
-saturation age is `0.1 Gyr / M*²`, clamped to 0.05 to 3 Gyr, so low-mass stars
-stay active longer. This is the same activity law as the secondary loss proxy,
-without its hot-star factor. With several stars the saturated fluxes add and
-one flux-weighted saturation age is used.
-
-Named approximations:
-
-- Present bolometric flux stands in for the whole history: no pre-main-sequence
-  brightening, and an evolved host's present luminosity is applied to its past.
-- XUV is absorbed at the reference radius, with no Roche-lobe correction and no
-  recombination or photon-limited regimes. Fixed efficiency.
-- H₂ and He share one retained fraction (no fractionation). Rock, metal and
-  protected volatiles are untouched.
-- The orbit is the final one; no migration history.
-- Finer stepping (192 steps) changes a surviving envelope by under 2% of the
-  original gas in the tested cases. Bodies near the stripping threshold are
-  sensitive to step count, as they are to every input.
-
-Re-evaluation always starts from immutable source H/He, so loss is not
-compounded. Mass, radius, inertia and descriptive classification are updated
-together; neighbour stability is checked again with retained masses, without
-moving any orbits. Work is bounded by 47 fallback evaluations per planet (one
-bare, at most 21 for boil-off, 24 steps and the final structure), each using
-fits and fixed profile quadrature, plus one pre-loss secondary reference.
-No-envelope inputs bypass all of it. Valid zero irradiation reaches the fit's
-documented low-flux bound rather than being replaced with Earth flux.
-
-Formation starts with a validated fallback result; final retention replaces it
-and installs every live field from it together (see
-[live projection](#live-projection)). Neither stage runs `structure::derive`.
-Retained population values changed at this cutover; archived P2 census evidence
-belongs to its original inputs.
-
 ## Secondary escape and reservoir partition
 
 The accessible fractions are tunable outgassing/exposure priors: `a=1e-5` of
@@ -3096,20 +2894,15 @@ limitations are explicit rather than silently imposing an arbitrary pressure cap
 Emitted columns are checked against saturation and one-bar supply with a 1e-9
 relative roundoff allowance; failure is explicit rather than a fabricated column.
 
-### Removed legacy boundary correction
+Generated planets take their reference meaning from the active result: gas
+may use a one-bar coordinate, while sub-bar or boundary columns reference the
+condensed top. Neither H/He presence nor a one-bar coordinate erases the
+condensed boundary; the geometry/optics adapter decides whether that top can be
+drawn through the air or stays behind an unresolved opaque proxy. The former
+boundary correction and its labels are history:
+[plan](../plans/planet-composition.md#p3-default-cutover-and-legacy-removal).
 
-The legacy `structure/boundary.rs` correction (a condensed-boundary column test
-on the `structure::derive` radius, its 1%/1%/20 Earth-mass domain, the
-`thin_boundary_column`, `extended_boundary_column`,
-`boundary_reference_transition` and `deep_boundary_unresolved` labels, and its
-one-bar handoff blend) was removed at the live cutover. Generated planets now
-take their reference meaning from the active result: gas may use a one-bar
-coordinate, while sub-bar or boundary columns reference the condensed top.
-Neither H/He presence nor a one-bar coordinate erases the condensed boundary.
-The geometry/optics adapter decides whether that top can be drawn through the
-air or stays behind an unresolved opaque proxy. History: [plan](../plans/planet-composition.md#p3-default-cutover-and-legacy-removal).
-
-## Inertia and spin
+## Inertia
 
 Initial generated inertia factors come from the fallback's layered shell
 integration, including the reference partition's atmosphere column, normalised
@@ -3120,16 +2913,10 @@ composed from its tabulated core and gas. The assigned rotation phase/period is 
 the same bounded flattening prescription, not a new angular-momentum or spin-
 evolution solution.
 
-For spins, set `e=clamp(f/0.5,0,1)`, `q=clamp((0.02-M)/0.02,0,1)` (Earth mass
-units). The lock distance is `(0.3-0.2e)(1-q) M_host^(1/3)` AU. Within 2.5 times
-that distance, bodies with `f<0.1` can receive the existing slow or 3:2 states.
-Otherwise free periods are log-uniform between `10-e-6q` and `60-45e+340q`
-hours. With probability `(0.75+0.1e)(1-q)`, tilt is Rayleigh with scale
-`22-4e` degrees; otherwise isotropic. These are prescribed Solar-System-inspired
-outcomes, not integrated tidal histories. Spin streams are per stable body ID,
-independent of orbital/material/atmosphere draws. Free spins are limited using
-the physical inertia factor and the existing 0.2 flattening cap. Locked/slow
-states keep their assigned periods, with the existing shape cap as a safeguard.
+Spin periods, tilts, resonances and tidal locking are generation's: see
+[rotation and tidal locking](planetary-systems.md#rotation-and-tidal-locking).
+Free spins are limited using the physical inertia factor and the 0.2 flattening
+cap; locked states keep their orbital period and cap the shape instead.
 
 `Planet::inertia_factor` is optional for legacy compatibility, transported early
 on both generated and task-overlay paths. Values in the Darwin-Radau domain
@@ -3179,7 +2966,7 @@ cargo test -p space-simulation prescribed_reference_worlds -- --nocapture
 
 The census uses `composition-calibration:{component:?}:{index}` for indices
 0 through 255 in each of all seven galactic components: **1,792 systems and
-19,440 planets**. Components are sampled equally, **not** weighted by the galaxy's
+12,398 planets** (3 December 2026). Components are sampled equally, **not** weighted by the galaxy's
 stellar counts, survey detectability or observed exoplanet occurrence. These are
 internal diagnostic seeds, not navigable galactic catalogue IDs. Generated ages,
 stellar hierarchies and host masses are retained, not redrawn to improve a result.
@@ -3215,144 +3002,92 @@ histories. Do not tune mixtures to force exact Solar System matches.
 
 ### Population summary
 
-The numerical tables below are the calibration snapshot from before the
-extended-boundary correction. Low-inventory extended-atmosphere bodies now keep
-their condensed radius instead of falling back to a one-bar radius, so radius,
-density, reference and column distributions can differ. Radii have since moved
-again with the [structure table](#structure-table): water-bearing bodies are up
-to 11% larger, and envelopes follow the layered model, including its inflated
-hot giants. The commands above produce the current census; the retained inventories and description thresholds
-are unchanged by that correction.
+Census of 3 December 2026, after the [G4 formation priors](../plans/planet-generation.md#g4-formation-priors-and-variety)
+and late assembly. Rerun the commands above for current figures; the
+[plan](../plans/planet-generation.md) keeps each G4 step's before and after.
 
 | Quantity | Minimum | 5th percentile | Median | 95th percentile | Maximum |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Mass (Earth) | 0.002199 | 0.002200 | 0.1282 | 11.303 | 2,854.901 |
-| Radius (Earth) | 0.1231 | 0.1518 | 0.5349 | 3.8537 | 11.4125 |
-| Density (kg/m³) | 249 | 723 | 4,700 | 7,055 | 12,018 |
-| Water (retained mass %) | <0.000001 | 0.0001 | 3.692 | 50.646 | 59.986 |
-| Metal (retained mass %) | 0.054 | 11.678 | 34.207 | 63.925 | 69.962 |
-| H₂/He (retained mass %) | 0 | 0 | <0.0001 | 10.084 | 99.598 |
-| Escaped/source mass (%) | <0.000001 | <0.000001 | 0.0008 | 4.836 | 91.868 |
+| Mass (Earth) | 0.00221 | 0.0172 | 0.438 | 6.34 | 2,303 |
+| Radius (Earth) | 0.137 | 0.300 | 0.810 | 3.47 | 14.3 |
+| Density (kg/m³) | 96 | 653 | 4,078 | 6,509 | 11,579 |
+| Water (retained mass %) | 0 | 0 | 4.5 | 49.2 | 60.0 |
+| Metal (retained mass %) | 0.15 | 11.4 | 25.0 | 39.2 | 79.9 |
+| H₂/He (retained mass %) | 0 | 0 | 0 | 13.3 | 99.6 |
+| Escaped/source mass (%) | 0 | <0.000001 | 0.0009 | 0.66 | 44.3 |
 
-| Description | Planets | Share | Median radius (Earth) |
-| --- | ---: | ---: | ---: |
-| Rocky | 8,482 | 43.63% | 0.427 |
-| Metal-rich | 3,851 | 19.81% | 0.399 |
-| Water-rich | 3,971 | 20.43% | 0.453 |
-| Sub-Neptune | 2,158 | 11.10% | 2.109 |
-| Envelope world | 467 | 2.40% | 4.620 |
-| Gas giant | 511 | 2.63% | 9.653 |
+| Description | Planets | Share | Median mass (Earth) | Median radius (Earth) |
+| --- | ---: | ---: | ---: | ---: |
+| Rocky | 6,937 | 56.0% | 0.288 | 0.683 |
+| Water-rich | 2,300 | 18.6% | 0.193 | 0.722 |
+| Sub-Neptune | 1,973 | 15.9% | 2.26 | 2.14 |
+| Envelope world | 701 | 5.7% | 5.10 | 3.69 |
+| Metal-rich | 352 | 2.8% | 0.316 | 0.634 |
+| Gas giant | 135 | 1.1% | 180 | 10.7 |
 
-Mass-bin counts for edges `[0.01,0.1,1,10,100,1000]` Earth masses are
-`[3958,5208,4903,4236,923,204,8]`; radius-bin counts for
-`[0.2,0.5,1,2,4,8,12]` Earth radii are `[2941,6289,4494,3458,1326,521,411,0]`.
-Bins include their lower edge, with unbounded first/last bins. All description
-populations appear, with no empty intermediate mass/radius bin at this resolution.
-This is not a measurement of the exoplanet radius valley or observational completeness.
+Main gas of the air (largest mole fraction), by planet mass:
 
-The census prints full per-component, age, host-mass, multiplicity and class
-quantiles, fractions, caveat frequencies and histograms. Selected strata:
+| Mass (Earth) | Planets | N₂ | CO₂ | H₂ | H₂O | None |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.1–0.5 | 3,908 | 71% | 19% | 1% | 3% | 6% |
+| 0.5–2 | 3,596 | 52% | 17% | 25% | 3% | 4% |
+| 2–5 | 1,372 | 13% | 7% | 79% | 1% | 0% |
+| 5–10 | 493 | 5% | 2% | 92% | 0% | 0% |
+
+Among 0.3 to 3 Earth-mass planets, H₂ leads on 8% of hot ones (over four
+Earth fluxes), 21% of temperate ones and 36% of cold ones (under a quarter).
+Around Sun-like hosts (0.8 to 1.3 solar masses), 31% of temperate 0.5 to 2
+Earth-mass planets are H₂-dominated (45 planets). The census holds about 240
+Venus-like CO₂ worlds over 10 bar and about 480 oceans under N₂ or CO₂ air.
 
 | Stratum | Planets | Median mass (Earth) | Median radius (Earth) | Radius p95 (Earth) |
 | --- | ---: | ---: | ---: | ---: |
-| Host <0.5 solar masses | 14,944 | 0.146 | 0.558 | 3.580 |
-| Host 0.5–1.5 solar masses | 4,293 | 0.082 | 0.461 | 4.285 |
-| Host ≥1.5 solar masses | 203 | 0.214 | 0.657 | 5.133 |
-| Age <0.2 Gyr | 3,036 | 0.154 | 0.556 | 4.816 |
-| Age 0.2–5 Gyr | 2,423 | 0.116 | 0.519 | 4.147 |
-| Age ≥5 Gyr | 13,981 | 0.125 | 0.534 | 3.456 |
-| Single-star system | 14,097 | 0.123 | 0.530 | 3.832 |
-| Binary system | 3,978 | 0.122 | 0.524 | 3.658 |
-| Triple system | 926 | 0.175 | 0.579 | 4.030 |
-| Quadruple system | 439 | 0.247 | 0.662 | 4.564 |
+| Host <0.5 solar masses | 9,573 | 0.364 | 0.764 | 3.10 |
+| Host 0.5–1.5 solar masses | 2,691 | 0.777 | 0.977 | 4.67 |
+| Host ≥1.5 solar masses | 134 | 2.66 | 1.99 | 8.79 |
+| Age <0.2 Gyr | 1,974 | 0.845 | 1.01 | 4.49 |
+| Age 0.2–5 Gyr | 1,585 | 0.731 | 0.958 | 4.04 |
+| Age ≥5 Gyr | 8,839 | 0.331 | 0.735 | 3.07 |
+| Halo | 1,544 | 0.048 | 0.406 | 0.877 |
+| Thin disc | 1,812 | 0.621 | 0.907 | 3.50 |
 
-System multiplicities are 1,324 singles, 368 binaries, 74 triples and 26 quadruples,
-including systems with no surviving planet slots. Host mass means summed stellar
-mass for a circumbinary host. These strata are correlated: high host masses are
-sparsely sampled, and young stars mostly come from arms. Their differences alone
-do not establish causal age, metallicity or multiplicity trends. A separate 800-case
-formation/retention grid spans hosts 0.08–20 solar masses, formation distances
-0.01–100 snow-line units, ages 0.001–13 Gyr, fluxes 0–1e8 W/m² and loss forcing
-0–1e10 W/m². It checks the supported heuristic domain, conservation, bounded root
-residuals and non-compounded escape, not self-consistent stellar evolution at all
-those artificial age/mass combinations.
+These strata are correlated: high host masses are sparsely sampled, young
+stars mostly come from the arms, and old ones from the metal-poor halo and
+thick disc, whose discs hold little solid material. Their differences alone do
+not establish causal age, metallicity or multiplicity trends. This is not a
+measurement of the exoplanet radius valley or observational completeness.
 
 ### Outlier review and known population artefacts
 
-- **Lower-mass pile-up:** 1,100 planets (5.66%) have source mass at the imposed
-  0.0022-Earth floor. Low feeding and compact retries create this artificial
-  population edge; accessible escape can lower retained mass slightly below it.
-  There are no sampled source masses at the 3,900-Earth cap. The floor and cap
-  are declared formation priors, not physical discoveries. The diagnostic flags
-  a floor share above 25%; it does not hide the current pile-up with random scatter.
-- **Giant turnover:** the largest radius is 11.4125 Earth at 781.7 Earth masses
-  (`composition-calibration:ThinDisc:209/4`). The concentration near a Jupiter-sized
-  radius and high-mass density rise follow the smooth self-compression surrogate,
-  not a class-based clamp. No hot-Jupiter inflation or true brown-dwarf cooling
-  is modelled.
-- **Dense boundary worlds:** the densest planet is now 12,018 kg/m³, a
-  10.68-Earth-mass, 68.5%-metal body with 0.098% H₂/He and a 1.70-Earth-radius
-  condensed boundary (`composition-calibration:Nucleus:33#B/4`). Its density uses
-  the cold compressed proxy without the gas column's volume, unlike its former
-  one-bar reference. Previously the densest was a 2,854.9-Earth-mass giant at
-  11,285 kg/m³ (`composition-calibration:Arms:173/8`), which is unchanged.
-- **Low-density tail:** the minimum is 249 kg/m³ at 2.32 Earth masses, 3.72 Earth
-  radii and 27.2% H₂/He (`composition-calibration:ThinDisc:133#AB/5`, age 0.417 Gyr).
-  Such a low-mass, substantial-envelope case is explicitly an envelope surrogate,
-  not a validated low-density-world prediction. It remains finite and passes
-  one-bar supply, optical conversion and navigation-clearance checks.
-- **Historical atmospheric reliability (before spherical profiles):** these
-  figures describe the earlier constant-gravity census, not current output.
-  3,183 planets (16.37%) have absent/trace displayed
-  air, while 7,257 (37.33% of all planets, 44.64% of displayed atmospheres) have
-  extended constant-gravity columns. These frequently involve small low-gravity
-  bodies or light gas. They are accepted *flagged approximations*, not evidence
-  that escape, density profiles or drag-clearance heights are accurate there.
-  The largest optical extent is 3.10 reference radii at only 0.207 Pa
-  (`composition-calibration:Bulge:103#B/0`), a heated small body. It is explicitly
-  extended, well outside the reliable constant-gravity regime; finite geometry
-  must not be mistaken for a bound hydrostatic atmosphere. The largest boundary
-  pressure is about 119,000 bar (11.9 GPa) under a 0.95% H₂/He envelope on a
-  9.73-Earth-mass body (`composition-calibration:ThinDisc:21/1`). It is within the
-  declared thin-boundary domain (extent 0.048 radii), and such pressures are
-  plausible orders of magnitude beneath percent-level envelopes. Its ideal-gas
-  density and dilute optics are certainly not valid there: this is a weight-of-gas
-  estimate, not a dense-gas EOS, supercritical-phase or interior solution. No
-  pressure cap removes its boundary.
-- **Outside-fit usage:** 8,607 of 10,274 H₂/He-bearing structures bound at least
-  one thin-envelope fit input; 96 use the high-heavy-mass continuation. All
-  sampled bodies contain some water and secondary molecules, so all carry the
-  cold-water and trace-volatile caveats, even when they are labelled rocky.
-  No generated label establishes a dry exposed surface. The model is intentionally
-  approximate for these populations, not validated against an occurrence catalogue.
+- **Halo systems are small:** their median planet is 0.05 Earth masses,
+  because disc solids scale directly with metallicity. Still open.
+- **No clear radius valley:** close-in radii fall steadily from 1 to 4 Earth
+  radii without a second peak at 2 to 3. Core-powered mass loss, which would
+  help carve it, is not modelled.
+- **Giant turnover:** the largest radius is 14.3 Earth radii
+  (`composition-calibration:NuclearDisc:203#A/0`), a young hot giant inflated by
+  the structure table's layered envelopes. No brown-dwarf cooling is modelled.
+- **Densest:** 11,579 kg/m³ (`composition-calibration:Bulge:156/0`), a
+  stripped-mantle, metal-rich outlier. **Least dense:** 96 kg/m³
+  (`composition-calibration:Arms:120/1`), a young envelope world; it is an
+  envelope surrogate, not a validated low-density-world prediction.
+- **Extended air:** the largest optical extent is 5.9 reference radii
+  (`composition-calibration:Halo:249/6`). Finite geometry there is a flagged
+  approximation, not a bound hydrostatic atmosphere.
+- **Highest boundary pressure:** about 17,000 bar
+  (`composition-calibration:ThinDisc:171/3`), a weight-of-gas estimate under an
+  envelope, not a dense-gas EOS or interior solution. No pressure cap removes it.
+- **Mass floor:** no planet sits at the 0.0022 Earth-mass floor; discs that run
+  out end the system instead of piling planets onto it.
 
-No formation or structure coefficients were retuned for this census. Its review
-does not justify an observational population fit, nor hiding the known artefacts.
-The actual defect found was an overly strict *relative-to-loss* transport check:
-a retained reservoir split moved a tiny escaped remainder by source-scale roundoff.
-The species-local subtraction allowance above fixes that case without changing
-generated masses, reservoirs, radii or descriptions.
-
-Checkpoint 5b's boundary correction was rerun over the same 19,440 planets.
-2,955 use a supported `thin_boundary_column`, 763 the flagged
-`boundary_reference_transition` and 16,485 retain `deep_boundary_unresolved`
-references (including dry and water-bearing cold proxies outside the domain, not
-only giants). Supported boundaries occur in rocky, metal-rich and sub-Neptune
-descriptions; no water-rich, envelope-world or giant planet qualifies. Masses,
-inventories, escape and descriptions are unchanged. Extended columns fall from
-7,275 at checkpoint 5 to 7,257, and the maximum extent/radius is unchanged.
-Corrected radii move about 110 planets from the 2–4 into the 1–2 Earth-radius bin.
-
-Every census planet passes transport reconstruction, species conservation,
-spin/shape bounds, optical conversion (when air is present), and finite ordered
-navigation bounds. Separate tests compare complete physical wire records after
-reverse-order and four-thread regeneration, and search tests compare new-class
-results under different thread counts/work slices and fresh per-search caches.
-Existing normal/overlay parity, cold-partition, clearance/route and typed-inspector
-regressions remain part of `./scripts/check.sh`. Domain-edge tests check explicit
-acceptance/refusal, rather than substituting fallback worlds. No convergence
-failure was observed; the census maximum was 27 of the allowed 40 bisection steps.
-These checks supplement, rather than replace, final user visual review.
+No coefficients were retuned to match this census, and it is not an
+observational population fit. Every census planet passes transport
+reconstruction, species conservation, spin/shape bounds, optical conversion
+(when air is present) and finite ordered navigation bounds. Separate tests
+compare complete physical wire records after reverse-order and four-thread
+regeneration, and search tests compare results under different thread counts,
+work slices and fresh caches. These checks supplement, rather than replace,
+visual review in the game.
 
 ## Sources
 

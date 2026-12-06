@@ -17,7 +17,7 @@ for implementation details.
 | --- | --- | --- |
 | Galaxy populations and procedural cells | `crates/simulation/src/galaxy/` | [Galaxy](docs/simulation/galaxy.md) |
 | Star types, evolution and companions | `crates/simulation/src/star/` | [Stars](docs/simulation/stars.md) |
-| Planet generation, shape and ground | `crates/simulation/src/system/` | [Planetary systems](docs/simulation/planetary-systems.md) |
+| Planet generation, formation priors, dynamics, spin and shape | `crates/simulation/src/system/generation/`, `system/shape.rs` | [Planetary systems](docs/simulation/planetary-systems.md) |
 | Material budgets, material physics, structure and physical transport | Simulation `system/composition.rs`, `system/materials.rs`, `system/structure.rs`, `system/physical.rs` | [Composition foundation](docs/simulation/planet-composition.md) |
 | Pure-water EOS, phase domains and scientific reference checks | Simulation `system/materials/water.rs` | [Water physics](docs/simulation/water-physics.md) |
 | Optional local H/He density resource and self-gravitating envelope/interior solve | Simulation `system/materials/hhe.rs`, `system/structure/envelope.rs`, `scripts/prepare-hhe-density.py` | [Envelope model and bounds](docs/simulation/planet-composition.md#self-gravitating-envelope-and-loaded-interior) |

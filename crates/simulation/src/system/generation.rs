@@ -418,6 +418,7 @@ fn evolve(bodies: &mut Vec<Body>, rng: &mut Rng, formed: &Formation, limit_au: f
     let (star, snow) = (formed.star.mass_solar, formed.snow_au);
     let giant = |b: &Body| gas_fraction(b) >= 0.5;
     let original: Vec<f64> = bodies.iter().map(|b| b.formation_distance_au).collect();
+    let placed: Vec<f64> = bodies.iter().map(|b| b.orbit.semi_major_au).collect();
     // Migration, innermost giant first: one that moves stops the rest.
     if let Some(i) = bodies
         .iter()
@@ -544,14 +545,23 @@ fn evolve(bodies: &mut Vec<Body>, rng: &mut Rng, formed: &Formation, limit_au: f
         }
     }
     // A resonance is with the next planet in; it holds only if that
-    // neighbour is still the one it formed beside.
+    // neighbour is still the one it formed beside and neither has moved.
+    let moved = |b: &Body| {
+        original
+            .iter()
+            .position(|&d| d == b.formation_distance_au)
+            .is_none_or(|k| placed[k] != b.orbit.semi_major_au)
+    };
     for i in 0..bodies.len() {
         let inner_now = i.checked_sub(1).map(|j| bodies[j].formation_distance_au);
         let at = original
             .iter()
             .position(|&d| d == bodies[i].formation_distance_au);
         let inner_then = at.and_then(|k| k.checked_sub(1)).map(|k| original[k]);
-        if inner_now != inner_then {
+        if inner_now != inner_then
+            || moved(&bodies[i])
+            || i.checked_sub(1).is_some_and(|j| moved(&bodies[j]))
+        {
             bodies[i].resonance = None;
         }
     }
