@@ -51,17 +51,12 @@ fn trim_sky(sky: &mut crate::galaxy::cells::Sky) {
     }
 }
 
-/// Rotation from a page's orbital-plane axes into galactic axes.
-pub fn page_basis(system: &space_shared::StarSystem, _page: u32) -> DQuat {
+/// Rotation from a system's orbital-plane axes into galactic axes.
+pub fn system_basis(system: &space_shared::StarSystem) -> DQuat {
     let [inclination, node, twist] = crate::system_tilt(system);
     DQuat::from_rotation_y(node)
         * DQuat::from_rotation_x(inclination)
         * DQuat::from_rotation_y(twist)
-}
-
-/// The ID a system's frame is named by: its star's.
-pub fn page_star_id(system: &space_shared::StarSystem, _page: u32) -> String {
-    system.id.clone()
 }
 
 /// Where a system's frame is anchored, in parsecs from the galactic centre,
@@ -71,18 +66,17 @@ pub fn page_star_id(system: &space_shared::StarSystem, _page: u32) -> String {
 pub fn frame_origin_pc(
     sky: &mut crate::galaxy::cells::Sky,
     system: &space_shared::StarSystem,
-    page: u32,
 ) -> [f64; 3] {
     let origin = sky
-        .star(&page_star_id(system, page))
-        .map_or_else(|| listed_origin_pc(system, page), |star| star.position_pc);
+        .star(&system.id.clone())
+        .map_or_else(|| listed_origin_pc(system), |star| star.position_pc);
     trim_sky(sky);
     origin
 }
 
 /// A system's position as its record gives it, in parsecs from the galactic
 /// centre.
-pub fn listed_origin_pc(system: &space_shared::StarSystem, _page: u32) -> [f64; 3] {
+pub fn listed_origin_pc(system: &space_shared::StarSystem) -> [f64; 3] {
     let home = crate::galaxy::GalaxyModel::milky_way().home_pc;
     let ly = system.position_ly;
     std::array::from_fn(|i| home[i] + ly[i] * LY_METRES / PC_METRES)
@@ -108,7 +102,7 @@ impl Arrival {
 
 /// A system's entry range, in metres.
 pub fn range_m(field: &Field) -> f64 {
-    crate::galaxy::neighbourhood::range_m(crate::system_extent_au(field.system(), field.page()))
+    crate::galaxy::neighbourhood::range_m(crate::system_extent_au(field.system()))
 }
 
 /// Threads a lookup may use.
@@ -144,7 +138,7 @@ pub fn seeded_arrival(candidate: &Candidate, system: Option<space_shared::StarSy
             barycentres: Vec::new(),
         }
     });
-    Arrival::new(Field::new(system, 0), candidate.position_pc)
+    Arrival::new(Field::new(system), candidate.position_pc)
 }
 
 /// System data to work out for a wait, as sent to a background worker.
@@ -205,7 +199,7 @@ impl Request {
 pub enum Wait {
     Region(Region),
     System(Candidate),
-    /// Where a system is, by its page star's ID: a route's destination.
+    /// Where a system is, by its star's ID: a route's destination.
     Star(String),
 }
 
@@ -560,7 +554,7 @@ impl Voyage {
         if self.in_galaxy() {
             DQuat::IDENTITY
         } else {
-            page_basis(self.field.system(), self.field.page())
+            system_basis(self.field.system())
         }
     }
 
@@ -618,11 +612,11 @@ impl Voyage {
 
     /// From another system's frame into this one.
     fn rebase_from_system(&self, arrival: &Arrival) -> Rebase {
-        let (system, page) = (arrival.field.system(), arrival.field.page());
+        let system = arrival.field.system();
         let frame = Frame::System {
-            star: page_star_id(system, page),
+            star: system.id.clone(),
         };
-        self.rebase_from(&frame, arrival.origin_pc, page_basis(system, page))
+        self.rebase_from(&frame, arrival.origin_pc, system_basis(system))
     }
 
     /// From another frame into this one. The same frame gives no change.
@@ -658,9 +652,9 @@ impl Voyage {
             && let Some(arrival) = self.arrival(atlas, position)?
         {
             let frame = Frame::System {
-                star: page_star_id(arrival.field.system(), arrival.field.page()),
+                star: arrival.field.system().id.clone(),
             };
-            let basis = page_basis(arrival.field.system(), arrival.field.page());
+            let basis = system_basis(arrival.field.system());
             return Ok(Some(self.rebase(
                 frame,
                 arrival.origin_pc,
@@ -715,9 +709,7 @@ impl Voyage {
         let ships = self.ships();
         let remote = destination
             .filter(|arrival| {
-                self.in_galaxy()
-                    || page_star_id(arrival.field.system(), arrival.field.page())
-                        != self.craft.frame.star()
+                self.in_galaxy() || arrival.field.system().id.clone() != self.craft.frame.star()
             })
             .map(|arrival| Remote {
                 field: &arrival.field,

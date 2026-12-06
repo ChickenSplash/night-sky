@@ -125,7 +125,7 @@ pub(super) fn publish(
         }),
         "inspector_object": inspector_object,
         "inspector": readout,
-        "page": nav.page, "presentation_mode": nav.presentation_mode,
+        "presentation_mode": nav.presentation_mode,
         "paused": clock.0.paused,
         "clock": {"seconds": clock.0.seconds, "rate": clock.0.rate,
             "effective_rate": if clock.0.paused { 0.0 } else { fleet.safe_rate(clock.0.rate) },
@@ -184,10 +184,11 @@ pub(super) fn publish(
     });
     {
         let mut state = state;
-        // Same authoritative records as the rendered page, not loader candidates.
+        // Same authoritative records as the rendered system, not loader candidates.
         state["planet_results"] = json!(nav.system().map(|system| {
             system
-                .on_page(nav.page)
+                .planets
+                .iter()
                 .map(|planet| {
                     json!({
                         "id": planet.id,

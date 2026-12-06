@@ -205,7 +205,7 @@ fn gravity_is_finite_and_continuous_inside_a_body() {
 fn planet_field() -> (Field, Planet) {
     let system = crate::fixtures::single();
     let planet = system.planets.iter().find(|p| p.mass_earth > 0.5).unwrap();
-    (Field::new(system.clone(), planet.page), planet.clone())
+    (Field::new(system.clone()), planet.clone())
 }
 
 #[test]

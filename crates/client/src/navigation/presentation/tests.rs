@@ -21,14 +21,19 @@ fn presentation_modes_use_the_public_names() {
 #[test]
 fn table_uses_true_sizes_and_fits_the_star() {
     let system = &fixtures::multiple();
-    let layout = TableLayout::new(system, 0);
-    let columns: Vec<_> = system.on_page(0).map(|p| layout.position(p).x).collect();
+    let layout = TableLayout::new(system);
+    let columns: Vec<_> = system
+        .planets
+        .iter()
+        .map(|p| layout.position(p).x)
+        .collect();
     assert_eq!(columns.len(), system.planets.len());
     // One row per star or pair the planets orbit, the first level with the star.
-    let hosts = system.hosts(0);
+    let hosts = system.hosts();
     for (index, host) in hosts.iter().enumerate() {
         let row: Vec<_> = system
-            .on_page(0)
+            .planets
+            .iter()
             .filter(|p| p.host == *host)
             .map(|p| layout.position(p))
             .collect();
@@ -37,7 +42,7 @@ fn table_uses_true_sizes_and_fits_the_star() {
         assert_eq!(row[0].z == 0.0, index == 0);
     }
     // A large star shows only its right tip; a small one fits whole.
-    let star = system.star(0).unwrap().radius_solar * SUN_RADIUS_METRES;
+    let star = system.primary().unwrap().radius_solar * SUN_RADIUS_METRES;
     if star >= 5.0 * layout.unit {
         assert!(((star - layout.left) / layout.unit - 1.0).abs() < 1e-10);
     } else {
@@ -57,16 +62,10 @@ fn table_uses_true_sizes_and_fits_the_star() {
 #[test]
 fn table_frames_every_planet_for_dwarfs_and_giants() {
     let mut system = fixtures::multiple();
-    let page = 0;
     for radius_solar in [0.01, 1.0, 1000.0] {
-        system
-            .stars
-            .iter_mut()
-            .find(|star| star.page == page)
-            .unwrap()
-            .radius_solar = radius_solar;
+        system.stars[0].radius_solar = radius_solar;
         let system = &system;
-        let layout = TableLayout::new(system, page);
+        let layout = TableLayout::new(system);
         let nav = Navigation {
             visit: Some(Box::new(system.clone())),
             presentation_mode: PresentationMode::Table,
@@ -80,7 +79,7 @@ fn table_frames_every_planet_for_dwarfs_and_giants() {
         let tolerance = layout.unit * 1e-8;
         assert!(layout.left + tolerance >= target.x - half_width);
         assert!(layout.right - tolerance <= target.x + half_width);
-        for planet in system.on_page(page) {
+        for planet in system.planets.iter() {
             let x = layout.position(planet).x;
             let radius = planet.radius_km * 1000.0;
             assert!(x - radius > layout.left);

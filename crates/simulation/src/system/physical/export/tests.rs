@@ -29,7 +29,7 @@ fn every_export_projects_one_validated_result() {
             }
             assert_eq!(expected.provenance, ResultProvenance::Fallback);
             assert_eq!(expected.record.fallback_reason, None);
-            let planet = export_planet(hosted, 7, "Test designation".into());
+            let planet = export_planet(hosted, "Test designation".into());
             assert_eq!(planet.initial_result.as_ref(), Some(&expected));
             assert_eq!(planet.physical.as_ref(), Some(candidate));
             assert_eq!(planet.radius_km, candidate.reference_radius_m / 1000.0);

@@ -41,7 +41,7 @@ const MIN_HILL_SPACING: f64 = 10.0;
 /// enough that the spacing above can always be met further out.
 const MAX_MASS_RATIO: f64 = 0.004;
 /// Generously beyond the known planets, but short of a loosely bound Oort-cloud
-/// object. A full page should not become an interstellar-scale planetary system.
+/// object. No system should become an interstellar-scale planetary system.
 pub(crate) const MAX_SYSTEM_APOAPSIS_AU: f64 = 1_000.0;
 /// Period ratios offered for resonant pairs, outer:inner.
 const RESONANCES: [[u32; 2]; 6] = [[2, 1], [3, 2], [4, 3], [5, 4], [5, 3], [3, 1]];
@@ -137,8 +137,7 @@ pub(crate) fn stable(
             >= 2.0 * 3f64.sqrt() * hill
 }
 
-/// Everything a star's key generates, for a galactic cell star or a legacy
-/// page star.
+/// Everything a galactic cell star's key generates.
 pub fn bodies(key: &str) -> Option<Bodies> {
     crate::galaxy::cells::cell_bodies(key)
 }

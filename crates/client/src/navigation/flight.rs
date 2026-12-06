@@ -34,8 +34,8 @@ fn ease(t: f64) -> f64 {
     t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
 }
 
-/// Duration of every flight from one star to another, whether it is a page in
-/// the same list or a different list, so both have the same rhythm.
+/// Duration of every flight from one star to another, near or far, so all
+/// have the same rhythm.
 pub const STAR_JUMP_SECONDS: f64 = 0.65;
 
 impl Flight {
@@ -207,12 +207,12 @@ mod tests {
                 .map(|w| (w - base) / (peak - base))
                 .collect::<Vec<_>>()
         };
-        let page = profile(0.16);
-        let list = profile(4.3);
-        for (p, l) in page.iter().zip(&list) {
-            assert!((p - l).abs() < 0.05, "page {p:.3} vs list {l:.3}");
+        let near = profile(0.16);
+        let far = profile(4.3);
+        for (n, f) in near.iter().zip(&far) {
+            assert!((n - f).abs() < 0.05, "near {n:.3} vs far {f:.3}");
         }
-        assert!((page[50] - 1.0).abs() < 1e-3 && (list[50] - 1.0).abs() < 1e-3);
+        assert!((near[50] - 1.0).abs() < 1e-3 && (far[50] - 1.0).abs() < 1e-3);
     }
 
     #[test]

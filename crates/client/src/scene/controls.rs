@@ -1,7 +1,7 @@
 //! Mouse and keyboard camera controls.
 use super::{
     camera::{CameraPose, CameraRig},
-    frames::page_frame,
+    frames::system_frame,
 };
 use crate::input::{Action, Actions};
 use crate::navigation::presentation::PresentationMode;
@@ -92,9 +92,7 @@ pub fn controls(
         if actions.pressed(Action::Look) && shift {
             drag_fov(&mut nav, motion.delta.y);
         } else if actions.pressed(Action::Look) && free {
-            let tilt = nav
-                .system()
-                .map_or(DQuat::IDENTITY, |s| page_frame(s, nav.page));
+            let tilt = nav.system().map_or(DQuat::IDENTITY, system_frame);
             drag_look(&mut nav, motion.delta, Some(tilt.inverse() * pose.eye));
         } else if actions.pressed(Action::Orbit) {
             nav.eye = None;
@@ -104,9 +102,7 @@ pub fn controls(
         if free && !shift {
             nav.move_speed = scroll_speed(nav.move_speed, scroll);
         } else if free && shift && scroll != 0.0 {
-            let tilt = nav
-                .system()
-                .map_or(DQuat::IDENTITY, |s| page_frame(s, nav.page));
+            let tilt = nav.system().map_or(DQuat::IDENTITY, system_frame);
             let old_eye = nav.eye.unwrap_or_else(|| tilt.inverse() * pose.eye);
             let old_distance = nav.distance;
             nav.distance = (nav.distance * (-f64::from(scroll) * 0.12).exp())
@@ -155,9 +151,7 @@ pub fn controls(
     }
     let travel = camera_motion.thrust.truncate();
     if travel != Vec3::ZERO {
-        let tilt = nav
-            .system()
-            .map_or(DQuat::IDENTITY, |s| page_frame(s, nav.page));
+        let tilt = nav.system().map_or(DQuat::IDENTITY, system_frame);
         let rotation = nav.rotation;
         let step = (rotation * travel).as_dvec3() * nav.move_speed * time.delta_secs_f64();
         camera_motion.travel_metres += tilt * step;

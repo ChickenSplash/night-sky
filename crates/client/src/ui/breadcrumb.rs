@@ -9,9 +9,9 @@ use space_shared::StarSystem;
 /// Crumbs from below a system's outermost barycentre down to a planet's host:
 /// none around a single star, its star in a binary, and the close pair too in a
 /// triple or quadruple. `name` is the system's.
-fn members(system: &StarSystem, page: u32, host: &str, name: &str) -> Vec<Crumb> {
+fn members(system: &StarSystem, host: &str, name: &str) -> Vec<Crumb> {
     system
-        .lineage(page, host)
+        .lineage(host)
         .into_iter()
         .skip(1)
         .map(|id| match system.barycentre(&id) {
@@ -32,10 +32,11 @@ fn members(system: &StarSystem, page: u32, host: &str, name: &str) -> Vec<Crumb>
         .collect()
 }
 
-/// The letters of a page's whole system, such as "AB"; empty for one star.
-fn root_letters(system: &StarSystem, page: u32) -> String {
+/// The letters of a whole system, such as "AB"; empty for one star.
+fn root_letters(system: &StarSystem) -> String {
     system
-        .barycentres_on(page)
+        .barycentres
+        .iter()
         .last()
         .map_or_else(String::new, |pair| pair.component.clone())
 }
@@ -71,17 +72,17 @@ pub fn trail(nav: &Navigation) -> Vec<Crumb> {
     // A multiple system is its outermost barycentre, named for all its stars.
     trail.push(Crumb {
         level: Level::Star,
-        label: objects::member_label(&name, &root_letters(system, nav.page)),
+        label: objects::member_label(&name, &root_letters(system)),
         object: ObjectRef::Star {
-            id: objects::star_id(system, nav.page),
+            id: system.id.clone(),
         },
     });
     let Some(id) = &nav.location_body else {
         return trail;
     };
     match system.planets.iter().find(|planet| planet.id == *id) {
-        Some(planet) if planet.page() == nav.page => {
-            trail.extend(members(system, nav.page, &planet.host, &name));
+        Some(planet) => {
+            trail.extend(members(system, &planet.host, &name));
             trail.push(Crumb {
                 level: Level::Planet,
                 label: planet.designation.clone(),
@@ -90,9 +91,8 @@ pub fn trail(nav: &Navigation) -> Vec<Crumb> {
                 },
             });
         }
-        Some(_) => {}
         // A star or pair of a multiple system, below the whole system.
-        None => trail.extend(members(system, nav.page, id, &name)),
+        None => trail.extend(members(system, id, &name)),
     }
     trail
 }
@@ -172,27 +172,24 @@ fn object_trail(nav: &Navigation, object: ObjectRef) -> Vec<Crumb> {
         object: ObjectRef::Galaxy,
     }];
     // The system being visited.
-    let local = nav
-        .system()
-        .filter(|system| objects::star_id(system, 0) == star)
-        .map(|system| (system, 0));
-    if let Some((system, page)) = local {
+    let local = nav.system().filter(|system| system.id.clone() == star);
+    if let Some(system) = local {
         let name = system.name.clone();
         trail.push(Crumb {
             level: Level::Star,
-            label: objects::member_label(&name, &root_letters(system, page)),
+            label: objects::member_label(&name, &root_letters(system)),
             object: ObjectRef::Star { id: star.into() },
         });
         // A star or pair below the whole system, as the location shows it.
         if let ObjectRef::Star { id } | ObjectRef::Barycentre { id } = &object
             && id != star
         {
-            trail.extend(members(system, page, id, &name));
+            trail.extend(members(system, id, &name));
         }
         if let ObjectRef::Planet { id } = &object
             && let Some(planet) = system.planets.iter().find(|planet| planet.id == *id)
         {
-            trail.extend(members(system, page, &planet.host, &name));
+            trail.extend(members(system, &planet.host, &name));
             trail.push(Crumb {
                 level: Level::Planet,
                 label: planet.designation.clone(),

@@ -267,7 +267,7 @@ impl Browser {
         let here = view
             .nav
             .location()
-            .map(|system| crate::navigation::objects::star_id(system, view.nav.page))
+            .map(|system| system.id.clone())
             .map(|id| space_simulation::star::multiple::system_key(&id).to_owned())
             .filter(|key| space_simulation::galaxy::cells::parse_cell_star(key).is_some());
         ui.horizontal_wrapped(|ui| {

@@ -114,7 +114,7 @@ fn a_multiple_system_is_named_for_all_its_stars() {
         trail.iter().map(|c| c.level).collect::<Vec<_>>(),
         [Level::Galaxy, Level::Star]
     );
-    let root = system.barycentres_on(0).last().unwrap();
+    let root = system.barycentres.iter().last().unwrap();
     assert_eq!(
         trail[1].label,
         objects::member_label(&system.name, &root.component)
@@ -184,14 +184,11 @@ fn not_yet_arrived_shows_no_star() {
 fn a_star_of_a_multiple_system_is_a_location_below_the_whole_system() {
     let system = fixtures::multiple();
     let mut nav = at(system.clone());
-    let root = system.barycentres_on(0).last().unwrap();
+    let root = system.barycentres.iter().last().unwrap();
     let star = system
-        .stars_on(0)
-        .find(|s| {
-            system
-                .pair_of(0, &s.id)
-                .is_some_and(|pair| pair.id == root.id)
-        })
+        .stars
+        .iter()
+        .find(|s| system.pair_of(&s.id).is_some_and(|pair| pair.id == root.id))
         .unwrap();
     let letter = space_simulation::star::multiple::member_letters(&star.id);
     nav.location_body = Some(star.id.clone());
@@ -225,7 +222,7 @@ fn a_companions_planet_is_reached_through_the_barycentre_and_its_star() {
     let (system, planet) = fixtures::multiples()
         .into_iter()
         .find_map(|system| {
-            let primary = system.star(0)?.id.clone();
+            let primary = system.primary()?.id.clone();
             let planet = system
                 .planets
                 .iter()
@@ -235,7 +232,7 @@ fn a_companions_planet_is_reached_through_the_barycentre_and_its_star() {
         })
         .expect("a nearby companion with a planet");
     let mut nav = at(system.clone());
-    let root = system.barycentres_on(0).last().unwrap();
+    let root = system.barycentres.iter().last().unwrap();
     let letter = space_simulation::star::multiple::member_letters(&planet.host);
     nav.location_body = Some(planet.id.clone());
     let location = trail(&nav);
@@ -253,7 +250,7 @@ fn a_companions_planet_is_reached_through_the_barycentre_and_its_star() {
     assert_eq!(
         location[1].object,
         ObjectRef::Star {
-            id: objects::star_id(&system, 0)
+            id: system.id.clone()
         }
     );
     assert_eq!(
@@ -293,9 +290,9 @@ fn a_companions_planet_is_reached_through_the_barycentre_and_its_star() {
 fn a_selected_member_star_or_pair_hangs_below_the_whole_system() {
     let system = fixtures::multiple();
     let mut nav = at(system.clone());
-    let root = system.barycentres_on(0).last().unwrap();
+    let root = system.barycentres.iter().last().unwrap();
     let whole = objects::member_label(&system.name, &root.component);
-    let star = system.stars_on(0).last().unwrap();
+    let star = system.stars.iter().last().unwrap();
     let pick = |id: &str| crate::navigation::galaxy_nav::PickedStar {
         id: id.to_owned(),
         position_ly: bevy::math::DVec3::ZERO,
@@ -313,7 +310,7 @@ fn a_selected_member_star_or_pair_hangs_below_the_whole_system() {
             space_simulation::star::multiple::member_letters(&star.id)
         )
     );
-    assert_eq!(last.label, objects::page_member_label(&system, 0, &star.id));
+    assert_eq!(last.label, objects::system_member_label(&system, &star.id));
     assert_eq!(
         last.object,
         ObjectRef::Star {
@@ -326,10 +323,10 @@ fn a_selected_member_star_or_pair_hangs_below_the_whole_system() {
     let selected = selection_trail(&nav, now());
     assert_eq!(selected.len(), 2);
     assert_eq!(selected[1].label, whole);
-    assert_eq!(objects::page_member_label(&system, 0, &root.id), whole);
+    assert_eq!(objects::system_member_label(&system, &root.id), whole);
 
     // An inner pair of a triple or quadruple sits below it.
-    if let Some(inner) = system.barycentres_on(0).find(|pair| pair.id != root.id) {
+    if let Some(inner) = system.barycentres.iter().find(|pair| pair.id != root.id) {
         nav.select(Some(Selection::Barycentre(inner.id.clone())));
         let selected = selection_trail(&nav, now());
         let last = selected.last().unwrap();

@@ -299,10 +299,9 @@ pub fn save_bug_report(
     let clock = &clock.0;
     let system = nav.system();
     let state = format!(
-        "System ID: {}\nArrived: {}\nPage: {}\nPresentation mode: {:?}\nFollowing: {}\nSelection: {:?}\nSimulated seconds: {:.3}\nRate: {:.3}\nPaused: {}\nDesired target (m): {:?}\nDesired range (m): {:.3}\nDisplayed eye relative to page star (m): {:?}\nDisplayed range (m): {:.3}\nFlight progress: {:?}\nGalaxy: {}\n",
+        "System ID: {}\nArrived: {}\nPresentation mode: {:?}\nFollowing: {}\nSelection: {:?}\nSimulated seconds: {:.3}\nRate: {:.3}\nPaused: {}\nDesired target (m): {:?}\nDesired range (m): {:.3}\nDisplayed eye relative to the star (m): {:?}\nDisplayed range (m): {:.3}\nFlight progress: {:?}\nGalaxy: {}\n",
         system.map_or("none", |s| s.id.as_str()),
         nav.arrived,
-        nav.page,
         nav.presentation_mode,
         nav.following,
         nav.selection,

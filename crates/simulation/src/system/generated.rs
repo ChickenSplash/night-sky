@@ -10,7 +10,7 @@ pub fn generated_system(id: &str, position_ly: [f64; 3]) -> Option<StarSystem> {
         .into_iter()
         .map(|hosted| {
             let designation = crate::galaxy::cells::planet_designation(&hosted.host, hosted.index);
-            super::physical::export_planet(hosted, 0, designation)
+            super::physical::export_planet(hosted, designation)
         })
         .collect();
     Some(StarSystem {

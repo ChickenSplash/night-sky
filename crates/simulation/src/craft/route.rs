@@ -88,7 +88,7 @@ pub struct Route {
     /// The target's ID: a system's key resolves to its star or outermost
     /// barycentre.
     pub target: String,
-    /// The page star of the target's system; empty for another craft.
+    /// The star of the target's system; empty for another craft.
     #[serde(default)]
     pub system: String,
     pub arrival: ArrivalMode,
@@ -165,7 +165,7 @@ pub struct Target {
     pub gm: f64,
     /// Model reference radius, not certified ground; zero for a barycentre.
     pub radius_m: f64,
-    /// The page star of its system; empty for a craft.
+    /// The star of its system; empty for a craft.
     pub system: String,
     /// What a warp bubble adds to its motion: tracked, never matched.
     pub warp_velocity: [f64; 3],
@@ -214,7 +214,7 @@ impl Field {
     /// A planet, star or barycentre of this field as a route target. A
     /// system's key names its star or outermost barycentre.
     pub fn target(&self, id: &str, seconds: f64) -> Option<Target> {
-        let root = self.system.root(self.page)?;
+        let root = self.system.root()?;
         let id = if crate::star::multiple::system_key(root) == id
             && self.reference_by_id(id, seconds).is_none()
         {
@@ -234,7 +234,7 @@ impl Field {
             ),
             ReferenceKind::Barycentre => {
                 let pair = self.system.barycentre(id)?;
-                let at = |id: &str| crate::member_state(&self.system, self.page, id, seconds);
+                let at = |id: &str| crate::member_state(&self.system, id, seconds);
                 let size = distance(at(&pair.members[0]).position, at(&pair.members[1]).position);
                 let clear = self
                     .stars_within(id)
@@ -258,7 +258,7 @@ impl Field {
             reach_m: Some(reference.reach_m),
             gm: reference.gm,
             radius_m: reference.radius_m,
-            system: voyage::page_star_id(&self.system, self.page),
+            system: self.system.id.clone(),
             warp_velocity: [0.0; 3],
             clearance_error,
         })
@@ -268,7 +268,7 @@ impl Field {
     fn stars_within<'a>(&'a self, id: &'a str) -> impl Iterator<Item = (&'a str, f64)> + 'a {
         self.stars
             .iter()
-            .filter(move |(star, ..)| self.system.lineage(self.page, star).iter().any(|m| m == id))
+            .filter(move |(star, ..)| self.system.lineage(star).iter().any(|m| m == id))
             .map(|(star, _, radius)| (star.as_str(), *radius))
     }
 }
@@ -491,7 +491,7 @@ impl Craft {
             if let Some(target) = field.target(id, self.seconds()) {
                 return self.plot(field, target, arrival, requested_s);
             }
-            let own = field.system().root(field.page());
+            let own = field.system().root();
             if own.map(crate::star::multiple::system_key) == Some(system) {
                 return Err(format!("No body `{id}` in this ship's system"));
             }

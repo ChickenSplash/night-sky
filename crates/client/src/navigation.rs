@@ -55,7 +55,6 @@ pub enum Anchor {
 
 #[derive(Resource)]
 pub struct Navigation {
-    pub page: u32,
     pub presentation_mode: presentation::PresentationMode,
     pub viewport: Option<bevy::camera::Viewport>,
     /// The system the camera is anchored to: the one it is at or is flying
@@ -65,7 +64,7 @@ pub struct Navigation {
     /// Whether the camera is at the visited star, by physical distance. Set
     /// each frame by `scene::locate`.
     pub arrived: bool,
-    /// Set by clicks, C or page controls. Selecting never moves the camera;
+    /// Set by clicks or C. Selecting never moves the camera;
     /// visiting a star or following a planet does.
     pub selection: Option<Selection>,
     /// The body the camera is physically at, unrelated to selection or
@@ -79,7 +78,7 @@ pub struct Navigation {
     /// looking ends it, not the camera's motion with its `anchor`.
     pub following: bool,
     pub target: DVec3,
-    /// Authoritative free-flight eye in the current page's local frame.
+    /// Authoritative free-flight eye in the visited system's local frame.
     /// Avoids cancelling a distant target against the camera range.
     pub eye: Option<DVec3>,
     /// In open space, what `target` and `eye` are relative to, in light
@@ -129,7 +128,6 @@ pub struct Navigation {
 impl Default for Navigation {
     fn default() -> Self {
         Self {
-            page: 0,
             presentation_mode: presentation::PresentationMode::Simulation,
             viewport: None,
             visit: None,
@@ -272,16 +270,12 @@ impl Navigation {
     /// Fly to a system, framing its planets in simulation mode.
     pub fn arrive(&mut self, system: StarSystem) {
         self.visit = Some(Box::new(system));
-        self.page = 0;
         self.frame();
     }
 
-    /// Frame the current page's planets in simulation mode.
+    /// Frame the visited system's planets in simulation mode.
     pub fn frame(&mut self) {
-        let Some(distance) = self
-            .system()
-            .map(|system| presentation::fit_distance(system, self.page))
-        else {
+        let Some(distance) = self.system().map(presentation::fit_distance) else {
             return;
         };
         self.fly = true;

@@ -18,7 +18,6 @@ fn orbit_at(au: f64) -> Orbit {
 fn star(id: &str, mass: f64, luminosity: f64) -> Star {
     Star {
         id: id.into(),
-        page: 0,
         spectral: "G2 V".into(),
         kind: "Yellow dwarf".into(),
         mass_solar: mass,
@@ -129,7 +128,6 @@ fn source_surface_flux_bounds_all_heating_samples_including_hot_remnants() {
         .into_iter()
         .map(|(id, a, b)| Barycentre {
             id: id.into(),
-            page: 0,
             component: id.into(),
             members: [a.into(), b.into()],
             orbit: orbit_at(1e-10),
@@ -171,7 +169,6 @@ fn all_stars_contribute_for_both_stellar_and_circumbinary_hosts() {
         vec![star("A", 1.0, 1.0), star("B", 1.0, 2.0)],
         vec![Barycentre {
             id: "AB".into(),
-            page: 0,
             component: "AB".into(),
             members: ["A".into(), "B".into()],
             orbit: orbit_at(10.0),
@@ -206,14 +203,12 @@ fn nested_companions_contribute_and_initial_phases_do_not_set_generated_climate(
         vec![
             Barycentre {
                 id: "AB".into(),
-                page: 0,
                 component: "AB".into(),
                 members: ["A".into(), "B".into()],
                 orbit: orbit_at(0.1),
             },
             Barycentre {
                 id: "ABC".into(),
-                page: 0,
                 component: "ABC".into(),
                 members: ["AB".into(), "C".into()],
                 orbit: orbit_at(10.0),

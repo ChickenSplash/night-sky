@@ -63,7 +63,7 @@ fn region_candidates_cover_every_system_that_can_reach_it() {
     // Generation bounds every system inside its reach.
     let bodies = crate::galaxy::cells::cell_bodies(&star.id).unwrap();
     let system = crate::generated_system(&star.id, [0.0; 3]).unwrap();
-    let extent = crate::system_extent_au(&system, 0);
+    let extent = crate::system_extent_au(&system);
     assert!(
         range_m(extent) / PC_METRES <= own.reach_pc + 1e-12,
         "{bodies:?}"

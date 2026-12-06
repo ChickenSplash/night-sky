@@ -100,7 +100,6 @@ fn every_usage_parses() {
             .fields
             .iter()
             .map(|field| match *field {
-                "page" => "1",
                 "rate" | "degrees" | "speed" | "metres" => "60",
                 "magnitude" => "5.5",
                 "stops" => "-2",

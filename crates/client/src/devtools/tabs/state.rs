@@ -64,7 +64,6 @@ pub fn state(
                 star(nav.location()).unwrap_or_else(|| "open space".into()),
             ),
             ("anchor", star(system).unwrap_or_else(|| "home".into())),
-            ("page", nav.page.to_string()),
             ("presentation mode", format!("{:?}", nav.presentation_mode)),
             (
                 "selected",
@@ -80,16 +79,13 @@ pub fn state(
         ],
     );
     if let Some(system) = system {
-        let [inclination, node, _] = crate::scene::page_tilt(system, nav.page);
+        let [inclination, node, _] = crate::scene::system_tilt(system);
         terminal::heading(ui, "anchor star");
         terminal::facts(
             ui,
             "debug-star",
             &[
-                (
-                    "position (ly)",
-                    ly(crate::scene::page_origin_ly(system, nav.page)),
-                ),
+                ("position (ly)", ly(crate::scene::system_origin_ly(system))),
                 (
                     "plane tilt",
                     format!(

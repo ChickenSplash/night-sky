@@ -17,7 +17,7 @@ pub trait Atlas {
     fn region(&self, region: Region) -> Option<&[Candidate]>;
     /// A candidate system's bodies, or `None` until loaded.
     fn arrival(&self, star: &str) -> Option<&Arrival>;
-    /// Where a system is, by its page star's ID: `None` until known, then
+    /// Where a system is, by its star's ID: `None` until known, then
     /// `Some(None)` for an ID that names no system.
     fn locate(&self, star: &str) -> Option<Option<&Candidate>>;
 }
@@ -185,9 +185,9 @@ impl Library {
         self.cache.accept(wait, reply);
     }
 
-    /// Where a page's frame is anchored; see `frame_origin_pc`.
-    pub fn origin_pc(&mut self, system: &StarSystem, page: u32) -> [f64; 3] {
-        super::frame_origin_pc(&mut self.sky, system, page)
+    /// Where a system's frame is anchored; see `frame_origin_pc`.
+    pub fn origin_pc(&mut self, system: &StarSystem) -> [f64; 3] {
+        super::frame_origin_pc(&mut self.sky, system)
     }
 
     /// Step, supplying whatever the step waits for first. Each world step is

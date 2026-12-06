@@ -1,7 +1,6 @@
 //! The client's atlas: the system data its craft wait for, worked out in the
 //! background and cached. It never decides a frame change, only supplies
-//! data; `Voyage` decides from the craft's own state. Charted list pages take
-//! the place of the generated systems they are assigned to.
+//! data; `Voyage` decides from the craft's own state.
 use super::loading::Transport;
 use super::*;
 use bevy::math::DVec3;
@@ -137,7 +136,7 @@ impl Live {
     /// The frame's origin in light years from home, as drawing places it.
     pub fn origin_ly(&self) -> DVec3 {
         if !self.voyage.in_galaxy() {
-            return crate::scene::page_origin_ly(self.field.system(), self.field.page());
+            return crate::scene::system_origin_ly(self.field.system());
         }
         (DVec3::from_array(self.origin_pc) - DVec3::from_array(GalaxyModel::milky_way().home_pc))
             * (PC_METRES / LY_METRES)

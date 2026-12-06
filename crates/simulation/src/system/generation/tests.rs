@@ -54,15 +54,15 @@ fn systems() -> impl Iterator<Item = Vec<Body>> {
 /// Each host's planets in the first 400 sample systems: the sample, the
 /// host's mass, whether it is the primary, and its planets.
 fn hosted() -> impl Iterator<Item = (u32, f64, bool, Vec<Body>)> {
-    (0..400).flat_map(|page| {
-        let bodies = galactic_bodies(&sample(page), Component::ThinDisc);
+    (0..400).flat_map(|index| {
+        let bodies = galactic_bodies(&sample(index), Component::ThinDisc);
         let primary = bodies.stars[0].id.as_str();
         bodies
             .by_host()
             .into_iter()
             .map(|(host, planets)| {
                 (
-                    page,
+                    index,
                     bodies.mass(host),
                     host == primary,
                     planets.into_iter().cloned().collect(),
@@ -76,8 +76,8 @@ fn hosted() -> impl Iterator<Item = (u32, f64, bool, Vec<Body>)> {
 fn planet_counts_follow_the_disc_from_none_to_the_cap() {
     let mut single = Vec::new();
     let mut most = 0;
-    for page in 0..400 {
-        let bodies = galactic_bodies(&sample(page), Component::ThinDisc);
+    for index in 0..400 {
+        let bodies = galactic_bodies(&sample(index), Component::ThinDisc);
         let count = bodies.planets.len() as u32;
         if bodies.stars.len() == 1 {
             single.push(count);
@@ -195,11 +195,11 @@ fn resonant_pairs_have_exact_periods_and_protected_conjunctions() {
 
 #[test]
 fn formation_water_follows_the_proposed_snow_line_not_relocated_orbit() {
-    for (page, _, primary, bodies) in hosted() {
+    for (index, _, primary, bodies) in hosted() {
         if !primary {
             continue;
         }
-        let formed = galactic_formation(&sample(page), Component::ThinDisc);
+        let formed = galactic_formation(&sample(index), Component::ThinDisc);
         // A merger carries its partner's water from wherever that formed.
         for body in bodies.iter().filter(|b| b.mergers == 0) {
             use crate::system::composition::Material;

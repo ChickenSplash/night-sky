@@ -87,12 +87,12 @@ fn drifting_into_a_streamed_star_preserves_the_eye_and_does_not_fly() {
     assert!(!nav.fly);
     let rig = app.world().resource::<CameraRig>();
     let system = nav.system().unwrap();
-    let actual_eye = page_origin_ly(system, 0) * LY_METRES
-        + page_frame(system, 0) * (nav.target + (nav.rotation * Vec3::Z).as_dvec3() * nav.distance);
+    let actual_eye = system_origin_ly(system) * LY_METRES
+        + system_frame(system) * (nav.target + (nav.rotation * Vec3::Z).as_dvec3() * nav.distance);
     assert!((actual_eye - eye).length() < 100_000.0);
     assert_eq!(rig.frame_ly, DVec3::ZERO);
-    let tilt = page_frame(system, 0);
-    let range = system_range(system, 0);
+    let tilt = system_frame(system);
+    let range = system_range(system);
 
     // Still there just beyond the arrival range, so the boundary cannot flicker.
     let frame = position_ly;
@@ -127,11 +127,9 @@ fn visited(eye: DVec3, presentation_mode: PresentationMode) -> App {
 
 /// `visited` at another system.
 fn visited_system(system: StarSystem, eye: DVec3, presentation_mode: PresentationMode) -> App {
-    let page = 0;
-    let frame_ly = page_origin_ly(&system, page);
+    let frame_ly = system_origin_ly(&system);
     let nav = Navigation {
         visit: Some(Box::new(system)),
-        page,
         presentation_mode,
         eye: Some(eye),
         ..default()
@@ -153,7 +151,6 @@ fn visited_system(system: StarSystem, eye: DVec3, presentation_mode: Presentatio
         .insert_resource(CameraPose {
             eye,
             distance: nav.distance,
-            page,
             ..default()
         })
         .insert_resource(nav)
@@ -173,9 +170,8 @@ fn camera_reach(system: &StarSystem, planet: &space_shared::Planet) -> f64 {
 #[test]
 fn a_planets_location_has_hysteresis_and_uses_physical_orbits() {
     let system = &fixtures::multiple();
-    let page = system.first_page();
-    let planet = system.on_page(page).next().unwrap();
-    let field = Field::new(system.clone(), page);
+    let planet = system.planets.first().unwrap();
+    let field = Field::new(system.clone());
     let id = Some(planet.id.clone());
     for seconds in [0.0, 1e7] {
         let centre = DVec3::from_array(space_simulation::planet_position(system, planet, seconds));
@@ -201,13 +197,8 @@ fn a_planets_location_has_hysteresis_and_uses_physical_orbits() {
 #[test]
 fn the_camera_is_at_a_close_in_planet_within_its_minimum_but_a_ship_is_not() {
     let mut system = fixtures::multiple();
-    let page = system.first_page();
     // A hot Jupiter, whose Hill sphere is smaller than the following distance.
-    let planet = system
-        .planets
-        .iter_mut()
-        .find(|p| p.page() == page)
-        .unwrap();
+    let planet = system.planets.first_mut().unwrap();
     planet.mass_earth = 318.0;
     planet.radius_km = 71_492.0;
     planet.orbit.semi_major_au = 0.02;
@@ -215,7 +206,7 @@ fn the_camera_is_at_a_close_in_planet_within_its_minimum_but_a_ship_is_not() {
     let planet = planet.clone();
     let radius = planet.radius_km * 1000.0;
     assert!(space_simulation::craft::planet_reach_m(&system, &planet) < 12.0 * radius);
-    let field = Field::new(system.clone(), page);
+    let field = Field::new(system.clone());
     let centre = DVec3::from_array(space_simulation::planet_position(&system, &planet, 0.0));
     let at = |radii: f64| centre + DVec3::Z * (radius * radii);
     let camera = |eye: DVec3| nearby_body(&field, eye, 0.0, None, PresentationMode::Simulation);
@@ -226,33 +217,33 @@ fn the_camera_is_at_a_close_in_planet_within_its_minimum_but_a_ship_is_not() {
     assert_ne!(ship.map(|r| r.id), id);
 }
 
-/// The demo's multiple system: its page, and a star of an inner pair with
-/// its stable zone in metres.
-fn binary_star() -> (StarSystem, u32, String, f64) {
+/// The multiple fixture, and a star of an inner pair with its stable zone
+/// in metres.
+fn binary_star() -> (StarSystem, String, f64) {
     let system = fixtures::multiple();
-    let page = 0;
-    let root = system.root(page).unwrap().to_owned();
+    let root = system.root().unwrap().to_owned();
     let star = system
-        .stars_on(page)
-        .find(|star| star.id != root && system.pair_of(page, &star.id).is_some())
-        .expect("the demo's second system is multiple")
+        .stars
+        .iter()
+        .find(|star| star.id != root && system.pair_of(&star.id).is_some())
+        .expect("the fixture is multiple")
         .id
         .clone();
-    let zone = Field::new(system.clone(), page)
+    let zone = Field::new(system.clone())
         .reference_by_id(&star, 0.0)
         .unwrap()
         .reach_m;
     assert!(zone.is_finite());
-    (system, page, star, zone)
+    (system, star, zone)
 }
 
 #[test]
 fn a_star_of_a_multiple_system_is_a_location_within_its_stable_zone() {
-    let (system, page, star, zone) = binary_star();
-    let field = Field::new(system.clone(), page);
+    let (system, star, zone) = binary_star();
+    let field = Field::new(system.clone());
     let id = Some(star.clone());
     for seconds in [0.0, 1e7] {
-        let centre = space_simulation::member_state(&system, page, &star, seconds).position;
+        let centre = space_simulation::member_state(&system, &star, seconds).position;
         let check = |share, previous| {
             let eye = DVec3::from_array(centre) + DVec3::Z * (zone * share);
             nearby_body(&field, eye, seconds, previous, PresentationMode::Simulation)
@@ -268,15 +259,11 @@ fn a_star_of_a_multiple_system_is_a_location_within_its_stable_zone() {
 #[test]
 fn drifting_near_a_planet_sets_location_without_selection_or_following() {
     let system = &fixtures::multiple();
-    let page = system.first_page();
-    let planet = system.on_page(page).next().unwrap();
+    let planet = system.planets.first().unwrap();
     let id = planet.id.clone();
     let local = DVec3::from_array(space_simulation::planet_position(system, planet, 0.0))
         + DVec3::Y * (planet.radius_km * 1000.0 * 12.0);
-    let mut app = visited(
-        page_frame(system, page) * local,
-        PresentationMode::Simulation,
-    );
+    let mut app = visited(system_frame(system) * local, PresentationMode::Simulation);
     app.update();
     let nav = app.world().resource::<Navigation>();
     assert_eq!(nav.location_body, Some(id));
@@ -335,8 +322,8 @@ fn close_body_is_visible_without_zooming_camera_range() {
         arrived: true,
         ..default()
     };
-    assert!(body_range(&nav, system, &pose).is_some());
-    assert!(body_range(&Navigation::default(), system, &pose).is_none());
+    assert!(body_range(&nav, system).is_some());
+    assert!(body_range(&Navigation::default(), system).is_none());
     assert!(pose.render_scale() < pose.distance / 1000.0);
 }
 
@@ -527,13 +514,11 @@ fn followed_hull_centre_does_not_round_trip_through_large_positions() {
 #[test]
 fn followed_velocity_and_marker_survive_every_frame_reanchoring() {
     let system = fixtures::multiple();
-    let page = system.first_page();
-    let body = system.on_page(page).next().unwrap().id.clone();
+    let body = system.planets.first().unwrap().id.clone();
     let mut fleet = crate::craft::Fleet::default();
     let id = fleet
         .spawn(
             system,
-            page,
             &body,
             400_000.0,
             crate::craft::Launch::Circular,
@@ -791,12 +776,11 @@ fn synchronous_spin_keeps_one_face_towards_star() {
 #[test]
 fn wide_orbits_remain_visible_at_their_fitted_camera_range() {
     let mut system = fixtures::multiple();
-    let page = system.first_page();
-    let normal = system_range(&system, page);
+    let normal = system_range(&system);
     system.planets[0].orbit.semi_major_au = 5_183.534;
     system.planets[0].orbit.eccentricity = 0.057;
     let apoapsis = 5_183.534 * 1.057 * AU_METRES;
-    let wide = system_range(&system, page);
+    let wide = system_range(&system);
     assert!(wide > 0.02 * LY_METRES);
     assert!(wide >= 3.1 * apoapsis);
     assert!(wide > normal);
@@ -807,7 +791,7 @@ fn systems_have_independent_planes_and_local_coordinates() {
     let systems = fixtures::multiples();
     let poles: Vec<_> = systems
         .iter()
-        .map(|system| page_frame(system, 0) * DVec3::Y)
+        .map(|system| system_frame(system) * DVec3::Y)
         .collect();
     for pole in &poles {
         assert!((pole.length() - 1.0).abs() < 1e-12);
@@ -815,7 +799,7 @@ fn systems_have_independent_planes_and_local_coordinates() {
     assert!(poles.windows(2).all(|pair| pair[0].dot(pair[1]) < 0.99));
     for system in systems.iter().filter(|s| !s.planets.is_empty()) {
         let orbit = &system.planets[0].orbit;
-        let frame = page_frame(system, 0);
+        let frame = system_frame(system);
         let point = orbit_point(orbit, 7, 48);
         // Drawing and navigation use the same f64 transform. Rotation changes
         // the plane, never the orbit's radius or the table's local ordering.
@@ -859,13 +843,11 @@ fn following_a_ship_in_galactic_space_arrives_as_the_camera_nears_a_star() {
     use space_simulation::{State, craft::Frame};
     let (field, id, star_pc) = streamed_star();
     let system = fixtures::multiple();
-    let page = system.first_page();
-    let body = system.on_page(page).next().unwrap().id.clone();
+    let body = system.planets.first().unwrap().id.clone();
     let mut fleet = crate::craft::Fleet::default();
     let craft = fleet
         .spawn(
             system,
-            page,
             &body,
             400_000.0,
             crate::craft::Launch::Circular,
@@ -927,10 +909,10 @@ fn following_a_ship_in_galactic_space_arrives_as_the_camera_nears_a_star() {
     );
     // The camera, in the system's frame, still centres on the ship.
     let rig = world.resource::<CameraRig>();
-    assert_eq!(rig.frame_ly, page_origin_ly(system, 0));
+    assert_eq!(rig.frame_ly, system_origin_ly(system));
     let ship = (live.origin_ly() - rig.frame_ly) * LY_METRES
         + DVec3::from_array(live.craft.state().position);
-    let target = page_frame(system, 0) * nav.target;
+    let target = system_frame(system) * nav.target;
     assert!(
         (target - ship).length() < 1.0,
         "{} m",
@@ -938,7 +920,7 @@ fn following_a_ship_in_galactic_space_arrives_as_the_camera_nears_a_star() {
     );
 
     // Far beyond the system, the camera leaves it and keeps following.
-    let range = system_range(system, 0);
+    let range = system_range(system);
     fly_by(
         &mut app.world_mut().resource_mut::<crate::craft::Fleet>(),
         3.0 * LEAVE_FACTOR * range,
@@ -964,7 +946,7 @@ fn anchored_app(local: DVec3, fleet: crate::craft::Fleet) -> App {
 fn anchored_system(system: StarSystem, local: DVec3, fleet: crate::craft::Fleet) -> App {
     let mut app = visited_system(
         system.clone(),
-        page_frame(&system, 0) * local,
+        system_frame(&system) * local,
         PresentationMode::Simulation,
     );
     app.world_mut().resource_mut::<Navigation>().eye = Some(local);
@@ -984,8 +966,7 @@ fn anchored_system(system: StarSystem, local: DVec3, fleet: crate::craft::Fleet)
 #[test]
 fn free_movement_in_a_planets_neighbourhood_moves_with_it() {
     let system = &fixtures::single();
-    let page = system.first_page();
-    let planet = system.on_page(page).next().unwrap();
+    let planet = system.planets.first().unwrap();
     let at =
         |seconds| DVec3::from_array(space_simulation::planet_position(system, planet, seconds));
     let offset = DVec3::Y * (planet.radius_km * 1000.0 * 12.0);
@@ -1004,7 +985,7 @@ fn free_movement_in_a_planets_neighbourhood_moves_with_it() {
         let eye = nav.eye.unwrap();
         assert!((eye - (at(seconds) + offset)).length() < 1.0, "{seconds} s");
         let pose = app.world().resource::<CameraPose>();
-        assert!((pose.eye - page_frame(system, page) * eye).length() < 1.0);
+        assert!((pose.eye - system_frame(system) * eye).length() < 1.0);
     }
 
     // Beyond its neighbourhood the camera is no longer at the planet, and
@@ -1021,9 +1002,9 @@ fn free_movement_in_a_planets_neighbourhood_moves_with_it() {
 
 #[test]
 fn free_movement_near_a_star_of_a_binary_moves_with_it() {
-    let (system, page, star, zone) = binary_star();
+    let (system, star, zone) = binary_star();
     let at = |seconds| {
-        DVec3::from_array(space_simulation::member_state(&system, page, &star, seconds).position)
+        DVec3::from_array(space_simulation::member_state(&system, &star, seconds).position)
     };
     let offset = DVec3::Z * (zone * 0.5);
     let mut app = anchored_app(at(0.0) + offset, default());
@@ -1044,10 +1025,10 @@ fn free_movement_near_a_star_of_a_binary_moves_with_it() {
             "{seconds} s"
         );
         // Its exact velocity is read out, not the rounding of its position.
-        let star_velocity = space_simulation::member_state(&system, page, &star, seconds).velocity;
+        let star_velocity = space_simulation::member_state(&system, &star, seconds).velocity;
         assert_eq!(
             app.world().resource::<CameraPose>().carried_velocity,
-            Some(page_frame(&system, page) * DVec3::from_array(star_velocity))
+            Some(system_frame(&system) * DVec3::from_array(star_velocity))
         );
     }
 }
@@ -1055,13 +1036,11 @@ fn free_movement_near_a_star_of_a_binary_moves_with_it() {
 #[test]
 fn a_ship_close_by_is_the_innermost_neighbourhood() {
     let system = fixtures::multiple();
-    let page = system.first_page();
-    let planet = system.on_page(page).next().unwrap().id.clone();
+    let planet = system.planets.first().unwrap().id.clone();
     let mut fleet = crate::craft::Fleet::default();
     let id = fleet
         .spawn(
             system.clone(),
-            page,
             &planet,
             400_000.0,
             crate::craft::Launch::Circular,
@@ -1072,8 +1051,8 @@ fn a_ship_close_by_is_the_innermost_neighbourhood() {
     let ship = super::placement::in_camera_frame(
         live,
         live.state_at(0.0),
-        page_origin_ly(&system, page),
-        page_frame(&system, page),
+        system_origin_ly(&system),
+        system_frame(&system),
     );
     let mut app = anchored_app(ship + DVec3::X * 500_000.0, fleet);
     app.update();
@@ -1091,13 +1070,11 @@ fn a_ship_in_galactic_space_carries_the_camera_through_its_re_anchoring() {
     use space_simulation::{State, craft::Frame};
     let (_, _, star_pc) = streamed_star();
     let system = fixtures::multiple();
-    let page = system.first_page();
-    let body = system.on_page(page).next().unwrap().id.clone();
+    let body = system.planets.first().unwrap().id.clone();
     let mut fleet = crate::craft::Fleet::default();
     let craft = fleet
         .spawn(
             system,
-            page,
             &body,
             400_000.0,
             crate::craft::Launch::Circular,
@@ -1273,13 +1250,13 @@ fn a_loaded_page_marks_each_star_and_pair_and_the_table_only_its_primary() {
     use super::draw::member_markers;
     let single = &fixtures::single();
     assert_eq!(
-        member_markers(single, 0, false),
-        [Marked::Star(single.star(0).unwrap().id.clone())]
+        member_markers(single, false),
+        [Marked::Star(single.primary().unwrap().id.clone())]
     );
     let system = &fixtures::multiple();
-    let marked = member_markers(system, 0, false);
-    let stars: Vec<_> = system.stars_on(0).collect();
-    let pairs: Vec<_> = system.barycentres_on(0).collect();
+    let marked = member_markers(system, false);
+    let stars: Vec<_> = system.stars.iter().collect();
+    let pairs: Vec<_> = system.barycentres.iter().collect();
     assert!(stars.len() >= 2 && pairs.len() == stars.len() - 1);
     assert_eq!(marked.len(), stars.len() + pairs.len());
     for star in &stars {
@@ -1290,7 +1267,7 @@ fn a_loaded_page_marks_each_star_and_pair_and_the_table_only_its_primary() {
         assert!(marked.contains(&Marked::Barycentre(pair.id.clone())));
     }
     assert_eq!(
-        member_markers(system, 0, true),
+        member_markers(system, true),
         [Marked::Star(stars[0].id.clone())]
     );
 }

@@ -67,16 +67,12 @@ pub fn member_label(name: &str, letters: &str) -> String {
 
 /// A star's or pair's label, such as "TS 1-2-3 B": its system's name and
 /// its letters within it.
-pub fn page_member_label(system: &StarSystem, _page: u32, id: &str) -> String {
+pub fn system_member_label(system: &StarSystem, id: &str) -> String {
     let letters = match system.barycentre(id) {
         Some(pair) => pair.component.as_str(),
         None => space_simulation::star::multiple::member_letters(id),
     };
     member_label(&system.name, letters)
-}
-
-pub fn star_id(system: &StarSystem, page: u32) -> String {
-    space_simulation::craft::voyage::page_star_id(system, page)
 }
 
 /// A system by its star's key, for inspection without visiting it.

@@ -24,7 +24,7 @@ fn displayed_warp_motion_survives_reanchors_and_holds_when_paused() {
     use bevy::math::DVec3;
     let mut app = app();
     app.world_mut().resource_mut::<Clock>().0.seconds = 6_000_000.0;
-    let (_, _, planet) = planet_system();
+    let (_, planet) = planet_system();
     send(
         &mut app,
         UiCommand::SpawnShip {
@@ -74,10 +74,10 @@ fn displayed_warp_motion_survives_reanchors_and_holds_when_paused() {
 #[test]
 fn drawn_attitude_interpolates_on_the_same_step_as_position() {
     use bevy::math::{DQuat, DVec3};
-    let (system, page, body) = planet_system();
+    let (system, body) = planet_system();
     let mut fleet = Fleet::default();
     let id = fleet
-        .spawn(system, page, &body, 400_000.0, Launch::Circular, 0.0)
+        .spawn(system, &body, 400_000.0, Launch::Circular, 0.0)
         .unwrap();
     let live = fleet.get_mut(&id).unwrap();
     live.previous_orientation = DQuat::IDENTITY.to_array();
@@ -122,7 +122,7 @@ fn cli_order_pipeline_points_burns_brakes_and_tracks_a_moving_body() {
             .angle_between(DVec3::from_array(direction.to_array()))
     }
     let mut app = app();
-    let (_, _, body) = planet_system();
+    let (_, body) = planet_system();
     send(
         &mut app,
         UiCommand::SpawnShip {
@@ -181,7 +181,7 @@ fn cli_order_pipeline_points_burns_brakes_and_tracks_a_moving_body() {
 fn body_orders_validate_and_patch_inputs_without_cancelling_pointing() {
     use space_simulation::craft::{AttitudePilot, PointTarget};
     let mut app = app();
-    let (_, _, planet) = planet_system();
+    let (_, planet) = planet_system();
     send(
         &mut app,
         UiCommand::SpawnShip {
@@ -281,7 +281,7 @@ fn manoeuvres_cap_the_clock_before_physics_and_preserve_pause_and_requested_rate
         Update,
         crate::tick.after(crate::actions::apply).before(step),
     );
-    let (_, _, planet) = planet_system();
+    let (_, planet) = planet_system();
     send(
         &mut app,
         UiCommand::SpawnShip {
@@ -328,7 +328,7 @@ fn manoeuvres_cap_the_clock_before_physics_and_preserve_pause_and_requested_rate
     assert_eq!(fleet.safe_rate(86_400.0), 86_400.0);
 }
 
-fn planet_system() -> (StarSystem, u32, String) {
+fn planet_system() -> (StarSystem, String) {
     let system = space_simulation::fixtures::airless();
     // An airless body: a hot, extended column around a close-in planet can
     // exclude routes out to most of its orbit reach, by design.
@@ -336,7 +336,7 @@ fn planet_system() -> (StarSystem, u32, String) {
         .unwrap()
         .id
         .clone();
-    (system, 0, planet)
+    (system, planet)
 }
 
 /// Route tests need a safe launch, not an assumption about procedural air
@@ -358,7 +358,7 @@ fn warp_respects_pause_without_the_sublight_time_cap() {
         Update,
         crate::tick.after(crate::actions::apply).before(step),
     );
-    let (_, _, planet) = planet_system();
+    let (_, planet) = planet_system();
     send(
         &mut app,
         UiCommand::SpawnShip {
@@ -412,7 +412,7 @@ fn following_a_craft_survives_its_departure_into_galactic_space() {
                 .chain()
                 .after(step),
         );
-    let (_, _, planet) = planet_system();
+    let (_, planet) = planet_system();
     send(
         &mut app,
         UiCommand::SpawnShip {
@@ -467,7 +467,7 @@ fn manual_dropout_takes_effect_from_the_next_fixed_step() {
     let mut app = app();
     let epoch = 6_000_000.0; // Match a live session's large simulation timestamp.
     app.world_mut().resource_mut::<Clock>().0.seconds = epoch;
-    let (_, _, planet) = planet_system();
+    let (_, planet) = planet_system();
     send(
         &mut app,
         UiCommand::SpawnShip {
@@ -547,7 +547,7 @@ fn matched_dropout_command_reaches_physics_and_ship_readout() {
     use space_simulation::craft::WarpOrder;
     for orbit in [false, true] {
         let mut app = app();
-        let (_, _, planet) = planet_system();
+        let (_, planet) = planet_system();
         send(
             &mut app,
             UiCommand::SpawnShip {
@@ -604,7 +604,7 @@ fn matched_dropout_command_reaches_physics_and_ship_readout() {
 #[test]
 fn a_plotted_route_reaches_its_target_and_the_readout_shows_it() {
     let mut app = app();
-    let (system, page, planet) = planet_system();
+    let (system, planet) = planet_system();
     let altitude_km = navigation_altitude_km(&system, &planet);
     send(
         &mut app,
@@ -615,7 +615,7 @@ fn a_plotted_route_reaches_its_target_and_the_readout_shows_it() {
             velocity_kms: None,
         },
     );
-    let star = objects::star_id(&system, page);
+    let star = system.id.clone();
     let command: UiCommand = serde_json::from_value(serde_json::json!({
         "type": "steer_craft", "order": {"action": "warp", "command": {
             "command": "to", "target": star, "match": true, "time": 20.0,
@@ -645,7 +645,7 @@ fn a_plotted_route_reaches_its_target_and_the_readout_shows_it() {
 fn a_route_to_another_system_flies_through_the_command_path() {
     use space_simulation::{craft::voyage, galaxy::neighbourhood};
     let mut app = app();
-    let (system, page, planet) = planet_system();
+    let (system, planet) = planet_system();
     let altitude_km = navigation_altitude_km(&system, &planet);
     send(
         &mut app,
@@ -658,7 +658,7 @@ fn a_route_to_another_system_flies_through_the_command_path() {
     );
     // A generated neighbour's planet, a light year or more away.
     let mut sky = space_simulation::galaxy::cells::Sky::default();
-    let origin = voyage::frame_origin_pc(&mut sky, &system, page);
+    let origin = voyage::frame_origin_pc(&mut sky, &system);
     let mut near = neighbourhood::stars_within(&mut sky, origin, 2.0, 1);
     near.sort_by(|a, b| a.id.cmp(&b.id));
     let target = near
@@ -711,7 +711,7 @@ fn a_route_to_another_system_flies_through_the_command_path() {
 #[test]
 fn a_ship_flies_to_another_and_holds_formation_through_the_command_path() {
     let mut app = app();
-    let (system, _, planet) = planet_system();
+    let (system, planet) = planet_system();
     let safe_altitude = navigation_altitude_km(&system, &planet);
     for altitude_km in [safe_altitude, safe_altitude + 200_000.0] {
         send(
@@ -789,14 +789,14 @@ fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
 
 #[test]
 fn a_ship_spawns_in_a_prograde_circular_orbit_above_its_planet() {
-    let (system, page, id) = planet_system();
+    let (system, id) = planet_system();
     let planet = system.planets.iter().find(|p| p.id == id).unwrap().clone();
     let mut fleet = Fleet::default();
     let ship = fleet
-        .spawn(system.clone(), page, &id, 400_000.0, Launch::Circular, 1e6)
+        .spawn(system.clone(), &id, 400_000.0, Launch::Circular, 1e6)
         .unwrap();
     let live = fleet.get(&ship).unwrap();
-    assert_eq!(live.star(), objects::star_id(&system, page));
+    assert_eq!(live.star(), system.id.clone());
     let body = space_simulation::planet_state(&system, &planet, 1e6);
     let local = relative(live.craft.state(), body);
     let r = planet.radius_km * 1_000.0 + 400_000.0;
@@ -806,7 +806,7 @@ fn a_ship_spawns_in_a_prograde_circular_orbit_above_its_planet() {
     assert!((speed / circular_speed(gm, r) - 1.0).abs() < 1e-9);
     assert!(dot(local.position, local.velocity).abs() < 1e-6 * r * speed);
     // It turns the way its planet goes round the star.
-    let host = space_simulation::member_state(&system, page, &planet.host, 1e6);
+    let host = space_simulation::member_state(&system, &planet.host, 1e6);
     let around = relative(body, host);
     let pole = cross(around.position, around.velocity);
     assert!(dot(cross(local.position, local.velocity), pole) > 0.0);
@@ -828,17 +828,17 @@ fn a_ship_spawns_in_a_prograde_circular_orbit_above_its_planet() {
 
 #[test]
 fn launches_set_speed_or_velocity_relative_to_the_body() {
-    let (system, page, id) = planet_system();
+    let (system, id) = planet_system();
     let planet = system.planets.iter().find(|p| p.id == id).unwrap().clone();
     let body = space_simulation::planet_state(&system, &planet, 0.0);
     let mut fleet = Fleet::default();
     let fast = fleet
-        .spawn(system.clone(), page, &id, 1e6, Launch::Speed(9_000.0), 0.0)
+        .spawn(system.clone(), &id, 1e6, Launch::Speed(9_000.0), 0.0)
         .unwrap();
     let local = relative(fleet.get(&fast).unwrap().craft.state(), body);
     assert!((distance(local.velocity, [0.0; 3]) - 9_000.0).abs() < 1e-6);
     let still = fleet
-        .spawn(system, page, &id, 1e6, Launch::Velocity([0.0; 3]), 0.0)
+        .spawn(system, &id, 1e6, Launch::Velocity([0.0; 3]), 0.0)
         .unwrap();
     let local = relative(fleet.get(&still).unwrap().craft.state(), body);
     assert!(distance(local.velocity, [0.0; 3]) < 1e-6);
@@ -889,7 +889,7 @@ fn developer_orders_can_target_a_future_tick_without_acting_early() {
     use space_simulation::craft::WarpOrder;
     let mut app = app();
     app.world_mut().resource_mut::<Clock>().0.seconds = 0.0;
-    let (_, _, planet) = planet_system();
+    let (_, planet) = planet_system();
     send(
         &mut app,
         UiCommand::SpawnShip {
@@ -948,7 +948,7 @@ fn developer_orders_can_target_a_future_tick_without_acting_early() {
 fn developer_orders_can_wait_and_last_for_seconds() {
     let mut app = app();
     app.world_mut().resource_mut::<Clock>().0.seconds = 0.0;
-    let (_, _, planet) = planet_system();
+    let (_, planet) = planet_system();
     send(
         &mut app,
         UiCommand::SpawnShip {
@@ -1019,7 +1019,7 @@ fn developer_orders_can_wait_and_last_for_seconds() {
 fn ships_follow_the_clock_in_fixed_steps_and_hold_it_when_behind() {
     let mut app = app();
     app.world_mut().resource_mut::<Clock>().0.rate = 1.0;
-    let (_, _, planet) = planet_system();
+    let (_, planet) = planet_system();
     send(
         &mut app,
         UiCommand::SpawnShip {
@@ -1131,10 +1131,10 @@ fn settle(fleet: &mut Fleet, frames: usize) -> usize {
 
 #[test]
 fn forecasts_spread_over_frames_and_hold_while_paused() {
-    let (system, page, body) = planet_system();
+    let (system, body) = planet_system();
     let mut fleet = Fleet::default();
     fleet
-        .spawn(system, page, &body, 400_000.0, Launch::Circular, 0.0)
+        .spawn(system, &body, 400_000.0, Launch::Circular, 0.0)
         .unwrap();
     fleet.forecast(forecast::STEPS_PER_FRAME);
     let live = &fleet.craft[0];
@@ -1157,10 +1157,10 @@ fn forecasts_spread_over_frames_and_hold_while_paused() {
 
 #[test]
 fn orders_make_a_forecast_obsolete_and_burns_still_finish_theirs() {
-    let (system, page, body) = planet_system();
+    let (system, body) = planet_system();
     let mut fleet = Fleet::default();
     fleet
-        .spawn(system, page, &body, 400_000.0, Launch::Circular, 0.0)
+        .spawn(system, &body, 400_000.0, Launch::Circular, 0.0)
         .unwrap();
     settle(&mut fleet, 100);
     let coasting = fleet.craft[0].forecast.shown.clone().unwrap();
@@ -1205,11 +1205,11 @@ fn orders_make_a_forecast_obsolete_and_burns_still_finish_theirs() {
 
 #[test]
 fn craft_share_the_budget_and_fast_time_ages_a_forecast() {
-    let (system, page, body) = planet_system();
+    let (system, body) = planet_system();
     let mut fleet = Fleet::default();
     for height in [400_000.0, 2_000_000.0] {
         fleet
-            .spawn(system.clone(), page, &body, height, Launch::Circular, 0.0)
+            .spawn(system.clone(), &body, height, Launch::Circular, 0.0)
             .unwrap();
     }
     settle(&mut fleet, 200);
@@ -1236,7 +1236,7 @@ fn craft_share_the_budget_and_fast_time_ages_a_forecast() {
 
 #[test]
 fn a_predicted_path_is_anchored_where_its_planet_is_now() {
-    let (mut system, page, body) = planet_system();
+    let (mut system, body) = planet_system();
     // This tests forecast anchoring, not population calibration. Keep its
     // orbital size/period controlled as procedural demo compositions change.
     let planet = system.planets.iter_mut().find(|p| p.id == body).unwrap();
@@ -1250,7 +1250,7 @@ fn a_predicted_path_is_anchored_where_its_planet_is_now() {
         semi_major_au: 1.0,
         ..Default::default()
     };
-    let star = system.stars.iter_mut().find(|s| s.page == page).unwrap();
+    let star = system.stars.first_mut().unwrap();
     star.mass_solar = 1.0;
     planet.host = star.id.clone();
     let host = star.id.clone();
@@ -1259,19 +1259,12 @@ fn a_predicted_path_is_anchored_where_its_planet_is_now() {
     system.barycentres.clear();
     let mut fleet = Fleet::default();
     // Slightly eccentric, so it has distinct predicted apsides.
-    let reference = Field::new(system.clone(), page)
+    let reference = Field::new(system.clone())
         .reference_by_id(&body, 0.0)
         .unwrap();
     let speed = 1.05 * circular_speed(reference.gm, reference.radius_m + 400_000.0);
     let id = fleet
-        .spawn(
-            system.clone(),
-            page,
-            &body,
-            400_000.0,
-            Launch::Speed(speed),
-            0.0,
-        )
+        .spawn(system.clone(), &body, 400_000.0, Launch::Speed(speed), 0.0)
         .unwrap();
     settle(&mut fleet, 100);
     // A fifth of a lap on, still current, it is one smooth closed loop:
@@ -1358,12 +1351,11 @@ fn a_predicted_path_is_anchored_where_its_planet_is_now() {
 
 #[test]
 fn escaping_paths_mark_the_exit_and_pairs_anchor_at_their_barycentre() {
-    let (system, page, body) = planet_system();
+    let (system, body) = planet_system();
     let mut fleet = Fleet::default();
     let id = fleet
         .spawn(
             system.clone(),
-            page,
             &body,
             400_000.0,
             Launch::Speed(20_000.0),
@@ -1396,15 +1388,12 @@ fn escaping_paths_mark_the_exit_and_pairs_anchor_at_their_barycentre() {
 
     // Far out around a binary, the path is anchored at its barycentre.
     let pair_system = space_simulation::fixtures::multiple();
-    let pair_page = 0;
-    let pair = pair_system.root(pair_page).unwrap().to_owned();
+    let pair = pair_system.root().unwrap().to_owned();
     let mut fleet = Fleet::default();
-    let extent =
-        space_simulation::system_extent_au(&pair_system, pair_page) * space_simulation::AU_METRES;
+    let extent = space_simulation::system_extent_au(&pair_system) * space_simulation::AU_METRES;
     let id = fleet
         .spawn(
             pair_system.clone(),
-            pair_page,
             &pair,
             3.0 * extent,
             Launch::Circular,
@@ -1416,7 +1405,7 @@ fn escaping_paths_mark_the_exit_and_pairs_anchor_at_their_barycentre() {
     let p = live.forecast.shown.as_ref().unwrap();
     assert_eq!(p.reference, pair);
     let path = predicted_path(live, 0.0).unwrap();
-    let centre = space_simulation::member_position(&pair_system, pair_page, &pair, 0.0);
+    let centre = space_simulation::member_position(&pair_system, &pair, 0.0);
     for (point, sample) in path.points[1..].iter().zip(p.ahead(0.0)) {
         let relative: [f64; 3] = std::array::from_fn(|i| point[i] - centre[i]);
         assert!(distance(relative, sample.position) < 1.0);
@@ -1424,11 +1413,6 @@ fn escaping_paths_mark_the_exit_and_pairs_anchor_at_their_barycentre() {
 }
 
 fn galaxy_star_label(live: &Live) -> String {
-    let star = live
-        .field
-        .system()
-        .stars_on(live.field.page())
-        .next()
-        .unwrap();
+    let star = live.field.system().stars.first().unwrap();
     body_label(live, &star.id)
 }

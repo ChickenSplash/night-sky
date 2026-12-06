@@ -60,7 +60,7 @@ pub(crate) fn populate(bodies: &mut Bodies, age_gyr: f64) {
         hosted.environment = Some(crate::system::generation::retention::finalise(
             &mut hosted.body,
             &id,
-            system.member_mass(0, &hosted.host),
+            system.member_mass(&hosted.host),
             &forcing,
         ));
     }
@@ -103,7 +103,7 @@ fn stellar_samples(system: &StarSystem) -> Vec<Vec<(&str, [f64; 3])>> {
                 pair.orbit.phase_rad = phase(n, prime);
             }
             // Returned member IDs must borrow the original system, not the sample.
-            let placed = orbit::member_positions(&sample, 0, 0.0);
+            let placed = orbit::member_positions(&sample, 0.0);
             system
                 .stars
                 .iter()
@@ -136,7 +136,7 @@ fn heating(
         let host_position = DVec3::from_array(orbit::find(placed, host).unwrap_or([0.0; 3]));
         let local = DVec3::from_array(orbit::position(
             &planet_orbit,
-            system.member_mass(0, host),
+            system.member_mass(host),
             0.0,
         ));
         let planet = host_position + local;

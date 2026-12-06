@@ -30,10 +30,8 @@ pub struct CameraPose {
     pub distance: f64,
     /// Local rendering scale may tighten near a body without changing zoom or speed.
     pub scale_distance: f64,
-    /// 0 for orbital positions, 1 for the task table layout.
+    /// 0 for orbital positions, 1 for the table layout.
     pub layout: f64,
-    /// Page anchoring the camera.
-    pub page: u32,
     /// Exact target-to-eye offset while following a craft, in galactic axes.
     /// Kept separate so adding it to a light-year-sized position cannot round it.
     pub followed: Option<FollowPose>,
@@ -77,7 +75,7 @@ pub fn scale_floor(distance: f64) -> f64 {
 #[derive(Resource, Default)]
 pub struct CameraRig {
     pub(super) shown: Option<Pose>,
-    /// Page star position the shown pose is relative to.
+    /// Star position the shown pose is relative to.
     pub(super) frame_ly: DVec3,
     pub(super) flight: Option<Flight>,
     pub(super) selected: Option<usize>,

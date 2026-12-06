@@ -128,7 +128,7 @@ pub fn exercise(
             jump(&mut nav, false);
             let radius = nav
                 .system()
-                .and_then(|system| system.star(0))
+                .and_then(|system| system.primary())
                 .map_or(1.0, |s| s.radius_solar);
             nav.distance = 5.0 * radius * space_simulation::SUN_RADIUS_METRES;
             nav.rotation = Quat::from_rotation_y(0.3) * Quat::from_rotation_x(-0.2);

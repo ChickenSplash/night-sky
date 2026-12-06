@@ -35,11 +35,12 @@ pub struct Reference {
 impl Field {
     /// Each pair member's stable zone in metres: where a planet could orbit
     /// it alone, against its partner's pull (Holman & Wiegert 1999).
-    pub(super) fn zones(system: &StarSystem, page: u32) -> Vec<(String, f64)> {
+    pub(super) fn zones(system: &StarSystem) -> Vec<(String, f64)> {
         system
-            .barycentres_on(page)
+            .barycentres
+            .iter()
             .flat_map(|pair| {
-                let masses = pair.members.each_ref().map(|m| system.member_mass(page, m));
+                let masses = pair.members.each_ref().map(|m| system.member_mass(m));
                 let total = masses[0] + masses[1];
                 let a = pair.orbit.semi_major_au * crate::AU_METRES;
                 let e = pair.orbit.eccentricity;
@@ -60,11 +61,11 @@ impl Field {
     pub fn lineage(&self, id: &str) -> Vec<String> {
         match self.planets.iter().find(|(p, ..)| p.id == id) {
             Some((planet, ..)) => {
-                let mut chain = self.system.lineage(self.page, &planet.host);
+                let mut chain = self.system.lineage(&planet.host);
                 chain.push(id.to_owned());
                 chain
             }
-            None => self.system.lineage(self.page, id),
+            None => self.system.lineage(id),
         }
     }
 
@@ -80,7 +81,7 @@ impl Field {
                 reach_m: hill(planet, *gm, *host),
             });
         }
-        let state = crate::member_state(&self.system, self.page, id, seconds);
+        let state = crate::member_state(&self.system, id, seconds);
         let reach_m = self.zone(id).unwrap_or(f64::INFINITY);
         if let Some((_, gm, radius)) = self.stars.iter().find(|(s, ..)| s == id) {
             return Some(Reference {
@@ -93,12 +94,13 @@ impl Field {
             });
         }
         self.system
-            .barycentres_on(self.page)
+            .barycentres
+            .iter()
             .any(|b| b.id == id)
             .then(|| Reference {
                 id: id.to_owned(),
                 kind: ReferenceKind::Barycentre,
-                gm: self.system.member_mass(self.page, id) * SUN_GM,
+                gm: self.system.member_mass(id) * SUN_GM,
                 radius_m: 0.0,
                 state,
                 reach_m,
@@ -150,8 +152,8 @@ impl Field {
         if let Some((id, _)) = planet {
             return self.reference_by_id(id, seconds);
         }
-        let members = crate::orbit::member_positions(&self.system, self.page, seconds);
-        let mut node = self.system.root(self.page)?;
+        let members = crate::orbit::member_positions(&self.system, seconds);
+        let mut node = self.system.root()?;
         while let Some(pair) = self.system.barycentre(node) {
             let inner = pair
                 .members

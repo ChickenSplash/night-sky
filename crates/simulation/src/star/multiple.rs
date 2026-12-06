@@ -434,7 +434,6 @@ impl Hierarchy {
         (0..self.pairs.len())
             .map(|p| Barycentre {
                 id: self.id(key, Node::Pair(p)),
-                page: 0,
                 component: self.letters(Node::Pair(p)),
                 members: self.pairs[p].members.map(|m| self.id(key, m)),
                 orbit: self.pairs[p].orbit,

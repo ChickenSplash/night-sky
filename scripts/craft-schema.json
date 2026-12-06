@@ -1612,7 +1612,7 @@
       },
       {
         "group": "route",
-        "help": "The page star of the target's system; empty for another craft.",
+        "help": "The star of the target's system; empty for another craft.",
         "key": [
           "route",
           "system"

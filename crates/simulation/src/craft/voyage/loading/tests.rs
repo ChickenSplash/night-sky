@@ -32,7 +32,7 @@ fn voyage() -> Voyage {
         },
         0,
     );
-    let field = Field::new(crate::fixtures::single(), 0);
+    let field = Field::new(crate::fixtures::single());
     Voyage::new(craft, field, [0.5; 3])
 }
 
@@ -197,7 +197,7 @@ fn only_approached_systems_are_prefetched() {
 fn an_orbit_needs_no_census_but_a_near_departure_prepares_one() {
     let mut ship = voyage();
     ship.craft.frame = Frame::System {
-        star: super::super::page_star_id(ship.field.system(), ship.field.page()),
+        star: ship.field.system().id.clone(),
     };
     assert!(prefetch(&ship, &Blank).is_empty());
     ship.craft.place(

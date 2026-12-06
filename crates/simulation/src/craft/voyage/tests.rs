@@ -202,11 +202,11 @@ fn empty_voyage() -> Voyage {
         "Ship".into(),
         CraftKind::Ship,
         Frame::System {
-            star: page_star_id(&system, 0),
+            star: system.id.clone(),
         },
         0,
     );
-    Voyage::new(craft, Field::new(system, 0), [0.0; 3])
+    Voyage::new(craft, Field::new(system), [0.0; 3])
 }
 
 #[test]
@@ -597,8 +597,8 @@ fn frames_are_anchored_from_seeds() {
     let mut library = Library::default();
     // A stored position is ignored for a seeded star: arrival uses the seeds.
     let system = crate::generated_system(&star.id, [0.0; 3]).unwrap();
-    assert_eq!(library.origin_pc(&system, 0), star.position_pc);
-    assert_eq!(library.origin_pc(&system, 0), arrival(&star).origin_pc);
+    assert_eq!(library.origin_pc(&system), star.position_pc);
+    assert_eq!(library.origin_pc(&system), arrival(&star).origin_pc);
 }
 
 /// A generated neighbour of `star` with planets, a few light years off.
@@ -726,7 +726,7 @@ fn fly_trip(
 fn a_route_to_another_system_waits_for_it_then_enters_on_the_slowdown_on_time() {
     let star = star();
     let (candidate, system) = neighbour(&star);
-    let field = Field::new(system.clone(), 0);
+    let field = Field::new(system.clone());
     let target = system
         .planets
         .iter()

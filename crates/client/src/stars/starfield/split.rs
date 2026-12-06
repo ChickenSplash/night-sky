@@ -160,9 +160,10 @@ fn apart(
     at: DVec3,
     seconds: f64,
 ) -> impl Iterator<Item = StarInstance> + '_ {
-    let offsets = space_simulation::star_positions(system, 0, seconds);
+    let offsets = space_simulation::star_positions(system, seconds);
     system
-        .stars_on(0)
+        .stars
+        .iter()
         .zip(offsets)
         .map(move |(member, offset)| {
             let position = at + plane * DVec3::from_array(offset) / PC_METRES;

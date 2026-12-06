@@ -4,11 +4,10 @@ use space_shared::Planet;
 
 /// Every live projection comes from the body's one result; `validate` checks
 /// that the exported record still agrees with it.
-pub(crate) fn export_planet(hosted: Hosted, page: u32, designation: String) -> Planet {
+pub(crate) fn export_planet(hosted: Hosted, designation: String) -> Planet {
     let planet = Planet {
         id: hosted.id(),
         designation,
-        page,
         orbit_index: hosted.index as u32,
         host: hosted.host,
         orbit: hosted.body.orbit,

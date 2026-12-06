@@ -13,13 +13,13 @@ pub enum PresentationMode {
     Table,
 }
 
-/// Camera range that frames a page's stars and planets in simulation mode.
-pub fn fit_distance(system: &StarSystem, page: u32) -> f64 {
-    space_simulation::system_extent_au(system, page).max(3.0) * 3.1 * AU_METRES
+/// Camera range that frames a system's stars and planets in simulation mode.
+pub fn fit_distance(system: &StarSystem) -> f64 {
+    space_simulation::system_extent_au(system).max(3.0) * 3.1 * AU_METRES
 }
 
 /// A row of planets to the right of their star, all at physical radii, one row
-/// per star or pair they orbit. Spacing scales with the page's largest planet;
+/// per star or pair they orbit. Spacing scales with the system's largest planet;
 /// a large star shows only its right limb. Only the primary is shown.
 pub struct TableLayout {
     pub unit: f64,
@@ -32,18 +32,20 @@ pub struct TableLayout {
 }
 
 impl TableLayout {
-    pub fn new(system: &StarSystem, page: u32) -> Self {
+    pub fn new(system: &StarSystem) -> Self {
         let unit = system
-            .on_page(page)
+            .planets
+            .iter()
             .map(|p| p.radius_km * 1000.0)
             .fold(1.0e6, f64::max);
         let last = system
-            .on_page(page)
+            .planets
+            .iter()
             .map(|p| p.orbit_index)
             .max()
             .unwrap_or(0);
         let star = system
-            .star(page)
+            .primary()
             .map_or(SUN_RADIUS_METRES, |s| s.radius_solar * SUN_RADIUS_METRES);
         let pitch = 3.2 * unit;
         let first = star + 3.0 * unit;
@@ -59,7 +61,7 @@ impl TableLayout {
             pitch,
             left,
             right,
-            hosts: system.hosts(page).into_iter().map(str::to_owned).collect(),
+            hosts: system.hosts().into_iter().map(str::to_owned).collect(),
         }
     }
 
@@ -90,15 +92,14 @@ impl TableLayout {
 
 impl Navigation {
     pub fn focus_selected(&mut self) {
-        let Some((page, radius_km)) = self
+        let Some(radius_km) = self
             .system()
             .and_then(|s| s.planets.get(self.selected_planet()?))
-            .map(|planet| (planet.page(), planet.radius_km))
+            .map(|planet| planet.radius_km)
         else {
             return;
         };
         self.presentation_mode = PresentationMode::Simulation;
-        self.page = page;
         self.rotation = Quat::from_rotation_y(0.3) * Quat::from_rotation_x(-0.85);
         self.following = true;
         self.fly = true;
@@ -154,7 +155,7 @@ impl Navigation {
         match self.presentation_mode {
             PresentationMode::Simulation => None,
             PresentationMode::Table => {
-                let layout = TableLayout::new(system, self.page);
+                let layout = TableLayout::new(system);
                 let aspect = self
                     .viewport
                     .as_ref()

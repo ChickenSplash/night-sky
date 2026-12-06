@@ -3,17 +3,14 @@ use crate::craft::Field;
 
 fn empty_arrival(id: &str) -> Arrival {
     Arrival::new(
-        Field::new(
-            StarSystem {
-                id: id.into(),
-                name: id.into(),
-                position_ly: [0.0; 3],
-                planets: Vec::new(),
-                stars: Vec::new(),
-                barycentres: Vec::new(),
-            },
-            0,
-        ),
+        Field::new(StarSystem {
+            id: id.into(),
+            name: id.into(),
+            position_ly: [0.0; 3],
+            planets: Vec::new(),
+            stars: Vec::new(),
+            barycentres: Vec::new(),
+        }),
         [0.0; 3],
     )
 }

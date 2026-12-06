@@ -1,11 +1,7 @@
-//! Stars, drawn two ways:
-//!
-//! - Page stars (`star`) follow the census of the solar neighbourhood (RECONS,
-//!   stars within 10 pc): about three in four are red dwarfs.
-//! - Galactic stars (`galactic_star`) draw a birth mass from the Kroupa (2001)
-//!   initial mass function and an age from their galactic component, then
-//!   evolve: main sequence, giant, then white dwarf. Old components have no hot
-//!   stars left and many white dwarfs; young spiral arms have O and B stars.
+//! Stars (`galactic_star`) draw a birth mass from the Kroupa (2001) initial
+//! mass function and an age from their galactic component, then evolve: main
+//! sequence, giant, then white dwarf. Old components have no hot stars left
+//! and many white dwarfs; young spiral arms have O and B stars.
 //!
 //! - Main-sequence stars pick a temperature within their class, then the mass that
 //!   gives it, so the spectral type, mass, radius and luminosity always agree.
@@ -419,7 +415,6 @@ pub(crate) fn evolved(
     let light = surface_light(radius, kelvin);
     let star = Star {
         id: id.into(),
-        page: 0,
         spectral: format!("{} {class}", subclass(kelvin)),
         kind: kind.into(),
         mass_solar: mass,
@@ -488,7 +483,6 @@ pub(crate) fn white_dwarf_of_mass(
     let light = surface_light(radius, kelvin);
     let star = Star {
         id: id.into(),
-        page: 0,
         spectral: format!("DA{}", (50_400.0 / kelvin).round().clamp(1.0, 9.0)),
         kind: "White dwarf".into(),
         mass_solar: mass,
@@ -549,7 +543,6 @@ pub(crate) fn main_sequence(id: &str, rng: &mut Rng, kelvin: f64, mass: f64) -> 
     };
     let star = Star {
         id: id.into(),
-        page: 0,
         spectral: format!("{} V", subclass(kelvin)),
         kind: kind_name.into(),
         mass_solar: mass,
@@ -579,7 +572,7 @@ pub(crate) fn main_sequence(id: &str, rng: &mut Rng, kelvin: f64, mass: f64) -> 
     }
 }
 
-/// A star of this galactic component, on page 0.
+/// A star of this galactic component.
 pub fn galactic_star(id: &str, component: Component) -> Star {
     galactic_formation(id, component).star
 }

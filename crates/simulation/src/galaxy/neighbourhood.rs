@@ -53,7 +53,7 @@ impl Region {
     }
 }
 
-/// A system that may hold points of a region: its page star and an upper
+/// A system that may hold points of a region: its star and an upper
 /// bound on its entry range. Its bodies decide the exact range.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Candidate {
@@ -82,7 +82,7 @@ pub fn candidates(sky: &mut Sky, region: Region, threads: usize) -> Vec<Candidat
     found
 }
 
-/// One generated system by its page star's ID, as `candidates` lists it, or
+/// One generated system by its star's ID, as `candidates` lists it, or
 /// `None` for an ID no cell holds.
 pub fn candidate(sky: &mut Sky, id: &str) -> Option<Candidate> {
     let (cell, component, index) = crate::galaxy::cells::parse_cell_star(id)?;

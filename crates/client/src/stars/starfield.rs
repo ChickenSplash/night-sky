@@ -149,7 +149,7 @@ fn sync(
     // Within its body range the visited star is drawn as a body, so the batches
     // hide its point, and it has no sprite. Other stars there are unaffected.
     let visited = nav.system().and_then(|system| {
-        crate::scene::body_range(&nav, system, &pose)?;
+        crate::scene::body_range(&nav, system)?;
         Some(system.id.as_str())
     });
     let body = visited.and_then(space_simulation::galaxy::cells::parse_cell_star);

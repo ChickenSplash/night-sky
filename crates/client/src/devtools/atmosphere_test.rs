@@ -191,8 +191,7 @@ fn apply(
         .ok_or_else(lost)?;
     let seconds = clock.0.seconds;
     let at = DVec3::from_array(planet_position(system, body, seconds));
-    let host = DVec3::from_array(member_position(system, body.page(), &body.host, seconds));
-    let page = body.page();
+    let host = DVec3::from_array(member_position(system, &body.host, seconds));
     let radius = body.radius_km * 1e3;
     tuning.apply(&AtmosphereChange {
         preset: Some(case.preset),
@@ -230,7 +229,6 @@ fn apply(
         }
     };
     nav.presentation_mode = PresentationMode::Simulation;
-    nav.page = page;
     nav.following = false;
     nav.fly = false;
     nav.eye = Some(eye);

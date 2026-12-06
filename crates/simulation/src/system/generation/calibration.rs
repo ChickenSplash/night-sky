@@ -329,7 +329,7 @@ impl Architecture {
 }
 
 fn wire(p: &Hosted) -> Planet {
-    physical::export_planet(p.clone(), 0, p.id())
+    physical::export_planet(p.clone(), p.id())
 }
 
 fn check(p: &Hosted) {

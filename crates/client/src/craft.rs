@@ -159,7 +159,7 @@ impl Live {
         (state, reference)
     }
 
-    /// The page star the craft's frame is measured from.
+    /// The star the craft's frame is measured from.
     pub fn star(&self) -> &str {
         self.craft.frame.star()
     }
@@ -231,7 +231,6 @@ impl Fleet {
     pub fn spawn(
         &mut self,
         system: StarSystem,
-        page: u32,
         body: &str,
         altitude: f64,
         launch: Launch,
@@ -239,33 +238,33 @@ impl Fleet {
     ) -> Result<String, String> {
         let tick = tick_at(seconds);
         let seconds = tick_seconds(tick);
-        let star = objects::star_id(&system, page);
-        let mass = body_mass(&system, page, body).ok_or_else(|| format!("No body `{body}`"))?;
+        let star = system.id.clone();
+        let mass = body_mass(&system, body).ok_or_else(|| format!("No body `{body}`"))?;
         if let Some(planet) = system.planets.iter().find(|p| p.id == body) {
             space_simulation::system::physical::validate(planet).map_err(str::to_owned)?;
         }
         let origin_pc =
-            space_simulation::craft::voyage::frame_origin_pc(self.charts.sky(), &system, page);
-        let field = Field::new(system, page);
+            space_simulation::craft::voyage::frame_origin_pc(self.charts.sky(), &system);
+        let field = Field::new(system);
         let system = field.system();
         let (here, parent, radius) = match system.planets.iter().find(|p| p.id == body) {
             Some(planet) => (
                 space_simulation::planet_state(system, planet, seconds),
                 Some(space_simulation::member_state(
                     system,
-                    page,
                     &planet.host,
                     seconds,
                 )),
                 planet.radius_km * 1_000.0,
             ),
             None => (
-                space_simulation::member_state(system, page, body, seconds),
+                space_simulation::member_state(system, body, seconds),
                 system
-                    .pair_of(page, body)
-                    .map(|pair| space_simulation::member_state(system, page, &pair.id, seconds)),
+                    .pair_of(body)
+                    .map(|pair| space_simulation::member_state(system, &pair.id, seconds)),
                 system
-                    .stars_on(page)
+                    .stars
+                    .iter()
                     .find(|star| star.id == body)
                     .map_or(0.0, |star| star.radius_solar * SUN_RADIUS_METRES),
             ),
@@ -369,12 +368,12 @@ fn orbit_axes(body: State, parent: Option<State>) -> ([f64; 3], [f64; 3]) {
 }
 
 /// A star's, barycentre's or planet's mass in solar masses.
-fn body_mass(system: &StarSystem, page: u32, id: &str) -> Option<f64> {
+fn body_mass(system: &StarSystem, id: &str) -> Option<f64> {
     if let Some(planet) = system.planets.iter().find(|p| p.id == id) {
         return Some(planet.mass_earth * EARTH_SOLAR);
     }
-    let member = system.stars_on(page).any(|s| s.id == id) || system.barycentre(id).is_some();
-    member.then(|| system.member_mass(page, id))
+    let member = system.stars.iter().any(|s| s.id == id) || system.barycentre(id).is_some();
+    member.then(|| system.member_mass(id))
 }
 
 /// The system holding a body, and the body itself: a planet, a star or
@@ -384,29 +383,28 @@ pub fn locate_body(
     nav: &Navigation,
     field: &crate::stars::stream::Starfield,
     id: &str,
-) -> Result<(StarSystem, u32, String), String> {
+) -> Result<(StarSystem, String), String> {
     let key = space_simulation::star::multiple::system_key(id);
     if !crate::navigation::galaxy_nav::reachable(nav, field, key) {
         return Err(format!(
             "`{id}` is not in a loaded, visited or charted system"
         ));
     }
-    let (system, page) = match nav.system() {
-        Some(system) if system.id == key => (system.clone(), 0),
+    let system = match nav.system() {
+        Some(system) if system.id == key => system.clone(),
         _ => crate::navigation::galaxy_nav::selectable_star(nav, field, key)
             .and_then(|picked| crate::navigation::galaxy_nav::generated(key, picked.position_ly))
-            .map(|system| (system, 0))
             .ok_or_else(|| format!("No system for `{id}`"))?,
     };
     let body = if id == key {
-        system.root(page).unwrap_or(key).to_owned()
+        system.root().unwrap_or(key).to_owned()
     } else {
         id.to_owned()
     };
-    if body_mass(&system, page, &body).is_none() {
+    if body_mass(&system, &body).is_none() {
         return Err(format!("`{id}` is not a star, barycentre or planet"));
     }
-    Ok((system, page, body))
+    Ok((system, body))
 }
 
 /// Steps every craft up to the clock, at most `MAX_STEPS_PER_FRAME` steps

@@ -103,8 +103,8 @@ pub fn is_craft_id(id: &str) -> bool {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "frame", rename_all = "snake_case")]
 pub enum Frame {
-    /// A star system, by its page star's ID: metres from the page's outermost
-    /// barycentre, in the system's plane axes.
+    /// A star system, by its star's ID: metres from its outermost barycentre,
+    /// in the system's plane axes.
     System { star: String },
     /// Local metres in galactic axes, anchored at a fixed galactocentric point.
     Galaxy {
@@ -453,7 +453,6 @@ pub enum BodyKind {
 #[derive(Clone, Debug)]
 pub struct Field {
     system: StarSystem,
-    page: u32,
     stars: Vec<(String, f64, f64)>,
     planets: Vec<(Planet, f64, f64, f64)>,
     /// Each pair member's stable zone radius, in metres.
@@ -465,16 +464,18 @@ pub struct Field {
 }
 
 impl Field {
-    pub fn new(system: StarSystem, page: u32) -> Self {
+    pub fn new(system: StarSystem) -> Self {
         let stars = system
-            .stars_on(page)
+            .stars
+            .iter()
             .map(|s| {
                 let radius = s.radius_solar * crate::SUN_RADIUS_METRES;
                 (s.id.clone(), s.mass_solar * SUN_GM, radius)
             })
             .collect();
         let planets = system
-            .on_page(page)
+            .planets
+            .iter()
             .map(|p| {
                 let host = system.host_mass(p);
                 (
@@ -485,20 +486,21 @@ impl Field {
                 )
             })
             .collect();
-        let zones = Self::zones(&system, page);
+        let zones = Self::zones(&system);
         let policy = crate::system::clearance::Policy::default();
         let clearances = system
-            .stars_on(page)
+            .stars
+            .iter()
             .map(|s| (s.id.clone(), policy.star(s)))
             .chain(
                 system
-                    .on_page(page)
+                    .planets
+                    .iter()
                     .map(|p| (p.id.clone(), policy.planet(p))),
             )
             .collect();
         Self {
             system,
-            page,
             stars,
             planets,
             zones,
@@ -510,13 +512,9 @@ impl Field {
         &self.system
     }
 
-    pub fn page(&self) -> u32 {
-        self.page
-    }
-
     /// Every star and planet with its state at this instant.
     pub fn bodies(&self, seconds: f64) -> Vec<Body> {
-        let members = crate::member_states(&self.system, self.page, seconds);
+        let members = crate::member_states(&self.system, seconds);
         let at = |id: &str| crate::orbit::find(&members, id).unwrap_or_default();
         let stars = self.stars.iter().map(|(id, gm, radius)| Body {
             id: id.clone(),
@@ -598,7 +596,7 @@ impl Gravity for Field {
 
     fn acceleration(&self, position: [f64; 3], seconds: f64) -> [f64; 3] {
         let mut sum = [0.0; 3];
-        let members = crate::orbit::member_positions(&self.system, self.page, seconds);
+        let members = crate::orbit::member_positions(&self.system, seconds);
         let at = |id: &str| crate::orbit::find(&members, id).unwrap_or([0.0; 3]);
         for (id, gm, radius) in &self.stars {
             pull(&mut sum, position, at(id), *gm, *radius);

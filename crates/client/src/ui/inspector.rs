@@ -166,22 +166,22 @@ fn describe_with(
         ObjectRef::Star { id } | ObjectRef::Barycentre { id } => {
             let key = space_simulation::star::multiple::system_key(id);
             if let Some(system) = objects::system(key) {
-                let page = 0;
                 let name = space_simulation::galaxy::cells::catalogue_name(key);
                 let velocity = position_ly.map(|at| velocity_kms(key, at));
                 // The system as a whole is its outermost barycentre.
                 let member = if id == key {
-                    system.root(page).unwrap_or(key).to_owned()
+                    system.root().unwrap_or(key).to_owned()
                 } else {
                     id.clone()
                 };
                 if let Some(pair) = system.barycentre(&member) {
                     info.title = objects::member_label(&name, &pair.component);
-                    pair_facts(&mut info, &system, page, pair, id == key);
+                    pair_facts(&mut info, &system, pair, id == key);
                 } else if let Some(star) = system
-                    .stars_on(page)
+                    .stars
+                    .iter()
                     .find(|star| star.id == member)
-                    .or_else(|| system.star(page))
+                    .or_else(|| system.primary())
                 {
                     info.title = objects::member_label(&name, &star.component);
                     info.fact("Type", format!("{} · {}", star.kind, star.spectral));
@@ -206,7 +206,7 @@ fn describe_with(
                     );
                     info.fact("Rotation", rotation_text(star.spin.period_hours));
                     info.fact("Axial tilt", crate::format::tilt_text(star.spin.tilt_rad));
-                    if let Some(pair) = system.pair_of(page, &star.id) {
+                    if let Some(pair) = system.pair_of(&star.id) {
                         let other = pair.members.iter().find(|m| **m != star.id);
                         let partner = other.map_or("", |m| member_component(&system, m));
                         info.fact("Companion", objects::member_label(&name, partner));
@@ -235,7 +235,7 @@ fn describe_with(
                     info.interior = planet.initial_result.as_ref().map(|r| r.record.clone());
                 }
                 info.field("planet.class", "Type", None, planet.class.clone());
-                if system.barycentres_on(planet.page()).next().is_some() {
+                if !system.barycentres.is_empty() {
                     let host: Vec<_> = member_component(&system, &planet.host)
                         .chars()
                         .map(String::from)
@@ -421,13 +421,13 @@ fn member_component<'a>(system: &'a space_shared::StarSystem, id: &'a str) -> &'
 fn pair_facts(
     info: &mut Info,
     system: &space_shared::StarSystem,
-    page: u32,
     pair: &space_shared::Barycentre,
     whole: bool,
 ) {
     use crate::format::{luminosity_text, period_text};
     let stars: Vec<_> = system
-        .stars_on(page)
+        .stars
+        .iter()
         .filter(|star| pair.component.contains(star.component.as_str()))
         .collect();
     let kind = match stars.len() {
@@ -451,7 +451,7 @@ fn pair_facts(
     }
     let [first, second] = pair.members.each_ref().map(|m| member_component(system, m));
     info.fact("Pair", format!("{first} and {second}"));
-    let mass = system.member_mass(page, &pair.id);
+    let mass = system.member_mass(&pair.id);
     info.fact("Total mass", format!("{} solar masses", number(mass, 2)));
     let light: f64 = stars.iter().map(|s| s.luminosity_solar).sum();
     info.fact("Luminosity", format!("{} solar", luminosity_text(light)));
@@ -474,9 +474,7 @@ pub struct Action {
 
 /// Unreachable actions are left out rather than shown doing nothing.
 pub fn actions(object: &ObjectRef, nav: &Navigation, field: &Starfield, now: Now) -> Vec<Action> {
-    let visited_star = nav
-        .location()
-        .map(|system| objects::star_id(system, nav.page));
+    let visited_star = nav.location().map(|system| system.id.clone());
     match object {
         ObjectRef::Galaxy => vec![Action {
             label: "View from above".into(),
@@ -492,9 +490,7 @@ pub fn actions(object: &ObjectRef, nav: &Navigation, field: &Starfield, now: Now
             let here = visited_star.as_deref() == Some(id.as_str());
             let showing = |mode| {
                 nav.presentation_mode == mode
-                    && nav
-                        .system()
-                        .is_some_and(|system| objects::star_id(system, nav.page) == *id)
+                    && nav.system().is_some_and(|system| system.id.clone() == *id)
             };
             let visit = |label: &str, presentation_mode| Action {
                 label: label.into(),
@@ -831,7 +827,7 @@ mod tests {
             fleet: &fleet,
             seconds: 0.0,
         };
-        let star = objects::star_id(system, 0);
+        let star = system.id.clone();
         let mut objects = vec![
             ObjectRef::Galaxy,
             ObjectRef::Star { id: star },
@@ -839,7 +835,7 @@ mod tests {
                 id: system.planets[0].id.clone(),
             },
         ];
-        if let Some(pair) = system.barycentres_on(0).next() {
+        if let Some(pair) = system.barycentres.first() {
             objects.push(ObjectRef::Barycentre {
                 id: pair.id.clone(),
             });

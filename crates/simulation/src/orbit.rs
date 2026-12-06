@@ -75,16 +75,16 @@ fn rotate(orbit: &Orbit, x: f64, z: f64) -> [f64; 3] {
     [c * x + s * z, y, -s * x + c * z]
 }
 
-/// Where a star or barycentre is, in metres from its page's outermost
+/// Where a star or barycentre is, in metres from its system's outermost
 /// barycentre: each pair's members sit on opposite sides of their own
 /// barycentre, at distances inverse to their masses. A single star is at the
 /// origin.
-pub fn member_position(system: &StarSystem, page: u32, id: &str, seconds: f64) -> [f64; 3] {
-    let Some(pair) = system.pair_of(page, id) else {
+pub fn member_position(system: &StarSystem, id: &str, seconds: f64) -> [f64; 3] {
+    let Some(pair) = system.pair_of(id) else {
         return [0.0; 3];
     };
-    let base = member_position(system, page, &pair.id, seconds);
-    let masses = pair.members.each_ref().map(|m| system.member_mass(page, m));
+    let base = member_position(system, &pair.id, seconds);
+    let masses = pair.members.each_ref().map(|m| system.member_mass(m));
     let total = masses[0] + masses[1];
     let relative = position(&pair.orbit, total, seconds);
     let share = if pair.members[0] == id {
@@ -96,12 +96,12 @@ pub fn member_position(system: &StarSystem, page: u32, id: &str, seconds: f64) -
 }
 
 /// `member_position` with the member's velocity.
-pub fn member_state(system: &StarSystem, page: u32, id: &str, seconds: f64) -> State {
-    let Some(pair) = system.pair_of(page, id) else {
+pub fn member_state(system: &StarSystem, id: &str, seconds: f64) -> State {
+    let Some(pair) = system.pair_of(id) else {
         return State::default();
     };
-    let base = member_state(system, page, &pair.id, seconds);
-    let masses = pair.members.each_ref().map(|m| system.member_mass(page, m));
+    let base = member_state(system, &pair.id, seconds);
+    let masses = pair.members.each_ref().map(|m| system.member_mass(m));
     let total = masses[0] + masses[1];
     let share = if pair.members[0] == id {
         -masses[1] / total
@@ -111,46 +111,41 @@ pub fn member_state(system: &StarSystem, page: u32, id: &str, seconds: f64) -> S
     base.offset(orbit_state(&pair.orbit, total, seconds), share)
 }
 
-/// Every star of a page, in `stars_on` order, where `member_position` puts
+/// Every star of a system, in `stars` order, where `member_position` puts
 /// it, solving each pair's orbit once rather than once per star below it.
-pub fn star_positions(system: &StarSystem, page: u32, seconds: f64) -> Vec<[f64; 3]> {
-    let placed = member_positions(system, page, seconds);
+pub fn star_positions(system: &StarSystem, seconds: f64) -> Vec<[f64; 3]> {
+    let placed = member_positions(system, seconds);
     system
-        .stars_on(page)
+        .stars
+        .iter()
         .map(|star| find(&placed, &star.id).unwrap_or([0.0; 3]))
         .collect()
 }
 
-/// Every star and barycentre of a page with its state, outermost pairs'
+/// Every star and barycentre of a system with its state, outermost pairs'
 /// members first. A single star is alone at rest at the origin.
-pub fn member_states(system: &StarSystem, page: u32, seconds: f64) -> Vec<(&str, State)> {
+pub fn member_states(system: &StarSystem, seconds: f64) -> Vec<(&str, State)> {
     let mut placed = place_members(
         system,
-        page,
         State::default(),
         |orbit, mass| orbit_state(orbit, mass, seconds),
         State::offset,
     );
-    if let Some(root) = system.root(page) {
+    if let Some(root) = system.root() {
         placed.push((root, State::default()));
     }
     placed
 }
 
 /// `member_states` without velocities.
-pub(crate) fn member_positions(
-    system: &StarSystem,
-    page: u32,
-    seconds: f64,
-) -> Vec<(&str, [f64; 3])> {
+pub(crate) fn member_positions(system: &StarSystem, seconds: f64) -> Vec<(&str, [f64; 3])> {
     let mut placed = place_members(
         system,
-        page,
         [0.0; 3],
         |orbit, mass| position(orbit, mass, seconds),
         |base, relative, share| std::array::from_fn(|i| base[i] + relative[i] * share),
     );
-    if let Some(root) = system.root(page) {
+    if let Some(root) = system.root() {
         placed.push((root, [0.0; 3]));
     }
     placed
@@ -167,12 +162,11 @@ pub(crate) fn find<T: Copy>(placed: &[(&str, T)], id: &str) -> Option<T> {
 /// place is known before its members'.
 fn place_members<T: Copy>(
     system: &StarSystem,
-    page: u32,
     origin: T,
     solve: impl Fn(&Orbit, f64) -> T,
     offset: impl Fn(T, T, f64) -> T,
 ) -> Vec<(&str, T)> {
-    let mut pending: Vec<_> = system.barycentres_on(page).collect();
+    let mut pending: Vec<_> = system.barycentres.iter().collect();
     pending.reverse();
     let mut placed: Vec<(&str, T)> = Vec::with_capacity(2 * pending.len());
     while !pending.is_empty() {
@@ -180,10 +174,10 @@ fn place_members<T: Copy>(
         pending.retain(|pair| {
             let base = match find(&placed, &pair.id) {
                 Some(at) => at,
-                None if system.pair_of(page, &pair.id).is_none() => origin,
+                None if system.pair_of(&pair.id).is_none() => origin,
                 None => return true,
             };
-            let masses = pair.members.each_ref().map(|m| system.member_mass(page, m));
+            let masses = pair.members.each_ref().map(|m| system.member_mass(m));
             let total = masses[0] + masses[1];
             let relative = solve(&pair.orbit, total);
             for (member, share) in pair
@@ -202,34 +196,36 @@ fn place_members<T: Copy>(
     placed
 }
 
-/// Where a planet is, in metres from its page's outermost barycentre.
+/// Where a planet is, in metres from its system's outermost barycentre.
 pub fn planet_position(system: &StarSystem, planet: &Planet, seconds: f64) -> [f64; 3] {
-    let host = member_position(system, planet.page, &planet.host, seconds);
+    let host = member_position(system, &planet.host, seconds);
     let local = position(&planet.orbit, system.host_mass(planet), seconds);
     std::array::from_fn(|axis| host[axis] + local[axis])
 }
 
 /// `planet_position` with the planet's velocity.
 pub fn planet_state(system: &StarSystem, planet: &Planet, seconds: f64) -> State {
-    let host = member_state(system, planet.page, &planet.host, seconds);
+    let host = member_state(system, &planet.host, seconds);
     host.offset(
         orbit_state(&planet.orbit, system.host_mass(planet), seconds),
         1.0,
     )
 }
 
-/// Furthest any star or planet of a page gets from its barycentre, in AU.
-pub fn system_extent_au(system: &StarSystem, page: u32) -> f64 {
+/// Furthest any star or planet of a system gets from its barycentre, in AU.
+pub fn system_extent_au(system: &StarSystem) -> f64 {
     let apoapsis = |orbit: &Orbit| orbit.semi_major_au * (1.0 + orbit.eccentricity);
     let stars = system
-        .barycentres_on(page)
+        .barycentres
+        .iter()
         .map(|pair| apoapsis(&pair.orbit))
         .fold(0.0, f64::max);
     system
-        .on_page(page)
+        .planets
+        .iter()
         .map(|planet| {
             // A host other than the whole system is at most `stars` out.
-            let host = if system.root(page) == Some(planet.host.as_str()) {
+            let host = if system.root() == Some(planet.host.as_str()) {
                 0.0
             } else {
                 stars
@@ -306,45 +302,44 @@ mod tests {
         let systems = crate::fixtures::multiples();
         let mut checked = 0;
         for system in &systems {
-            for page in system.pages() {
-                if system.barycentres_on(page).next().is_none() {
-                    continue;
+            if system.barycentres.is_empty() {
+                continue;
+            }
+            checked += 1;
+            for seconds in [0.0, 1e7, 3.3e9] {
+                // The centre of mass stays at the origin.
+                let mut centre = [0.0; 3];
+                let mut mass = 0.0;
+                for star in system.stars.iter() {
+                    let p = member_position(system, &star.id, seconds);
+                    mass += star.mass_solar;
+                    (0..3).for_each(|i| centre[i] += p[i] * star.mass_solar);
                 }
-                checked += 1;
-                for seconds in [0.0, 1e7, 3.3e9] {
-                    // The centre of mass stays at the origin.
-                    let mut centre = [0.0; 3];
-                    let mut mass = 0.0;
-                    for star in system.stars_on(page) {
-                        let p = member_position(system, page, &star.id, seconds);
-                        mass += star.mass_solar;
-                        (0..3).for_each(|i| centre[i] += p[i] * star.mass_solar);
-                    }
-                    // Solving all stars at once matches them one by one exactly.
-                    let one_by_one: Vec<_> = system
-                        .stars_on(page)
-                        .map(|star| member_position(system, page, &star.id, seconds))
-                        .collect();
-                    assert_eq!(star_positions(system, page, seconds), one_by_one);
-                    assert!(radius(centre) / mass < 1.0, "{centre:?}");
-                    // Each pair's members follow their relative orbit.
-                    for pair in system.barycentres_on(page) {
-                        let [a, b] = pair
-                            .members
-                            .each_ref()
-                            .map(|m| member_position(system, page, m, seconds));
-                        let total = system.member_mass(page, &pair.id);
-                        let expected = position(&pair.orbit, total, seconds);
-                        let gap: [f64; 3] = std::array::from_fn(|i| b[i] - a[i] - expected[i]);
-                        assert!(radius(gap) < 1e-6 * radius(expected), "{pair:?}");
-                    }
-                    for planet in system.on_page(page) {
-                        let host = member_position(system, page, &planet.host, seconds);
-                        let local = position(&planet.orbit, system.host_mass(planet), seconds);
-                        let at = planet_position(system, planet, seconds);
-                        let gap: [f64; 3] = std::array::from_fn(|i| at[i] - host[i] - local[i]);
-                        assert!(radius(gap) < 1e-9 * radius(at).max(1.0));
-                    }
+                // Solving all stars at once matches them one by one exactly.
+                let one_by_one: Vec<_> = system
+                    .stars
+                    .iter()
+                    .map(|star| member_position(system, &star.id, seconds))
+                    .collect();
+                assert_eq!(star_positions(system, seconds), one_by_one);
+                assert!(radius(centre) / mass < 1.0, "{centre:?}");
+                // Each pair's members follow their relative orbit.
+                for pair in system.barycentres.iter() {
+                    let [a, b] = pair
+                        .members
+                        .each_ref()
+                        .map(|m| member_position(system, m, seconds));
+                    let total = system.member_mass(&pair.id);
+                    let expected = position(&pair.orbit, total, seconds);
+                    let gap: [f64; 3] = std::array::from_fn(|i| b[i] - a[i] - expected[i]);
+                    assert!(radius(gap) < 1e-6 * radius(expected), "{pair:?}");
+                }
+                for planet in system.planets.iter() {
+                    let host = member_position(system, &planet.host, seconds);
+                    let local = position(&planet.orbit, system.host_mass(planet), seconds);
+                    let at = planet_position(system, planet, seconds);
+                    let gap: [f64; 3] = std::array::from_fn(|i| at[i] - host[i] - local[i]);
+                    assert!(radius(gap) < 1e-9 * radius(at).max(1.0));
                 }
             }
         }
@@ -398,25 +393,24 @@ mod tests {
         systems.extend(crate::fixtures::all());
         let mut multiples = 0;
         for system in &systems {
-            for page in system.pages() {
-                multiples += usize::from(system.barycentres_on(page).next().is_some());
-                for seconds in [0.0, 3.3e9] {
-                    let states = member_states(system, page, seconds);
-                    let ids = system
-                        .stars_on(page)
-                        .map(|s| s.id.as_str())
-                        .chain(system.barycentres_on(page).map(|b| b.id.as_str()));
-                    for id in ids {
-                        let state = member_state(system, page, id, seconds);
-                        assert_eq!(find(&states, id), Some(state), "{id}");
-                        let expected = rate_of(|t| member_position(system, page, id, t), seconds);
-                        assert!(close_at(state, expected), "{id}");
-                    }
-                    for planet in system.on_page(page) {
-                        let state = planet_state(system, planet, seconds);
-                        let expected = rate_of(|t| planet_position(system, planet, t), seconds);
-                        assert!(close_at(state, expected), "{}", planet.id);
-                    }
+            multiples += usize::from(!system.barycentres.is_empty());
+            for seconds in [0.0, 3.3e9] {
+                let states = member_states(system, seconds);
+                let ids = system
+                    .stars
+                    .iter()
+                    .map(|s| s.id.as_str())
+                    .chain(system.barycentres.iter().map(|b| b.id.as_str()));
+                for id in ids {
+                    let state = member_state(system, id, seconds);
+                    assert_eq!(find(&states, id), Some(state), "{id}");
+                    let expected = rate_of(|t| member_position(system, id, t), seconds);
+                    assert!(close_at(state, expected), "{id}");
+                }
+                for planet in system.planets.iter() {
+                    let state = planet_state(system, planet, seconds);
+                    let expected = rate_of(|t| planet_position(system, planet, t), seconds);
+                    assert!(close_at(state, expected), "{}", planet.id);
                 }
             }
         }

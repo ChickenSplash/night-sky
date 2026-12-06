@@ -761,14 +761,13 @@ fn camera_drag_crossing_time_text_stays_with_the_scene() {
 fn star_and_barycentre_markers_show_the_selection() {
     use crate::{Selection, scene::Marked};
     let system = &space_simulation::fixtures::multiple();
-    let page = 0;
     let mut nav = Navigation {
         visit: Some(Box::new(system.clone())),
         arrived: true,
         ..Navigation::default()
     };
-    let root = system.barycentres_on(page).last().unwrap().id.clone();
-    let star = system.stars_on(page).last().unwrap().id.clone();
+    let root = system.barycentres.iter().last().unwrap().id.clone();
+    let star = system.stars.iter().last().unwrap().id.clone();
     let pick = |id: String| crate::navigation::galaxy_nav::PickedStar {
         id,
         position_ly: bevy::math::DVec3::ZERO,
@@ -785,7 +784,7 @@ fn star_and_barycentre_markers_show_the_selection() {
     assert!(!selected(&nav, Marked::Star(star.clone())));
 
     // Selecting the system as a whole is selecting its outermost pair.
-    let whole = crate::navigation::objects::star_id(system, page);
+    let whole = system.id.clone();
     nav.select(Some(Selection::Star(pick(whole))));
     assert!(selected(&nav, Marked::Barycentre(root)));
     assert!(!selected(&nav, Marked::Star(star)));

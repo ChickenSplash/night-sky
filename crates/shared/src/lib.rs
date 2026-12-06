@@ -32,7 +32,6 @@ pub struct StarSystem {
 pub struct Star {
     /// Stable key that seeds the star and its planetary system.
     pub id: String,
-    pub page: u32,
     /// Spectral type, such as "G2 V".
     pub spectral: String,
     /// Plain name, such as "Yellow dwarf".
@@ -55,7 +54,6 @@ pub struct Star {
 pub struct Barycentre {
     /// The system's key, `#`, then the letters of its stars, such as "AB".
     pub id: String,
-    pub page: u32,
     /// Letters of the stars it holds, such as "AB".
     pub component: String,
     /// Star or barycentre IDs, heavier first.
@@ -89,8 +87,7 @@ pub struct Planet {
     pub id: String,
     /// Catalogue name, such as "TS 78040000-2-854 b".
     pub designation: String,
-    /// Page (star system) and orbit index around its host.
-    pub page: u32,
+    /// Orbit index around its host.
     pub orbit_index: u32,
     /// The star or barycentre it orbits.
     #[serde(default)]
@@ -134,39 +131,10 @@ pub struct History {
 /// Most planets one star or close pair can host.
 pub const MAX_PLANETS: u32 = 14;
 
-impl Planet {
-    pub fn page(&self) -> u32 {
-        self.page
-    }
-}
-
 impl StarSystem {
-    pub fn pages(&self) -> Vec<u32> {
-        let mut pages: Vec<_> = self.planets.iter().map(Planet::page).collect();
-        pages.sort_unstable();
-        pages.dedup();
-        if pages.is_empty() {
-            pages.push(0);
-        }
-        pages
-    }
-
-    /// The page shown on arrival, without collecting every page.
-    pub fn first_page(&self) -> u32 {
-        self.planets.iter().map(Planet::page).min().unwrap_or(0)
-    }
-
-    /// The page's primary: its brightest star, and the largest.
-    pub fn star(&self, page: u32) -> Option<&Star> {
-        self.stars.iter().find(|s| s.page == page)
-    }
-
-    pub fn stars_on(&self, page: u32) -> impl Iterator<Item = &Star> {
-        self.stars.iter().filter(move |s| s.page == page)
-    }
-
-    pub fn barycentres_on(&self, page: u32) -> impl Iterator<Item = &Barycentre> {
-        self.barycentres.iter().filter(move |b| b.page == page)
+    /// The primary: the brightest star, and the largest.
+    pub fn primary(&self) -> Option<&Star> {
+        self.stars.first()
     }
 
     pub fn barycentre(&self, id: &str) -> Option<&Barycentre> {
@@ -174,60 +142,58 @@ impl StarSystem {
     }
 
     /// The pair a star or barycentre belongs to, if any.
-    pub fn pair_of(&self, page: u32, member: &str) -> Option<&Barycentre> {
-        self.barycentres_on(page)
+    pub fn pair_of(&self, member: &str) -> Option<&Barycentre> {
+        self.barycentres
+            .iter()
             .find(|b| b.members.iter().any(|m| m == member))
     }
 
-    /// The page's outermost barycentre, or its star when it is single: the
-    /// system as a whole.
-    pub fn root(&self, page: u32) -> Option<&str> {
-        match self.barycentres_on(page).last() {
+    /// The outermost barycentre, or the star when it is single: the system
+    /// as a whole.
+    pub fn root(&self) -> Option<&str> {
+        match self.barycentres.last() {
             Some(root) => Some(&root.id),
-            None => self.star(page).map(|s| s.id.as_str()),
+            None => self.primary().map(|s| s.id.as_str()),
         }
     }
 
     /// Mass of a star or barycentre (all its stars), in solar masses.
-    pub fn member_mass(&self, page: u32, id: &str) -> f64 {
-        if let Some(pair) = self.barycentres_on(page).find(|b| b.id == id) {
-            return pair.members.iter().map(|m| self.member_mass(page, m)).sum();
+    pub fn member_mass(&self, id: &str) -> f64 {
+        if let Some(pair) = self.barycentre(id) {
+            return pair.members.iter().map(|m| self.member_mass(m)).sum();
         }
-        self.stars_on(page)
+        self.stars
+            .iter()
             .find(|s| s.id == id)
-            .or_else(|| self.star(page))
+            .or_else(|| self.primary())
             .map_or(1.0, |s| s.mass_solar)
     }
 
     /// Mass a planet orbits, in solar masses.
     pub fn host_mass(&self, planet: &Planet) -> f64 {
-        self.member_mass(planet.page, &planet.host)
+        self.member_mass(&planet.host)
     }
 
     /// Stars and barycentres from the system as a whole down to this member,
     /// outermost first, the member included.
-    pub fn lineage(&self, page: u32, member: &str) -> Vec<String> {
+    pub fn lineage(&self, member: &str) -> Vec<String> {
         let mut chain = vec![member.to_owned()];
-        while let Some(pair) = self.pair_of(page, chain.last().unwrap()) {
+        while let Some(pair) = self.pair_of(chain.last().unwrap()) {
             chain.push(pair.id.clone());
         }
         chain.reverse();
         chain
     }
 
-    /// Hosts with planets on a page, in planet order.
-    pub fn hosts(&self, page: u32) -> Vec<&str> {
+    /// Hosts with planets, in planet order.
+    pub fn hosts(&self) -> Vec<&str> {
         let mut hosts: Vec<&str> = Vec::new();
-        for planet in self.on_page(page) {
+        for planet in &self.planets {
             if !hosts.contains(&planet.host.as_str()) {
                 hosts.push(&planet.host);
             }
         }
         hosts
-    }
-
-    pub fn on_page(&self, page: u32) -> impl Iterator<Item = &Planet> {
-        self.planets.iter().filter(move |p| p.page() == page)
     }
 }
 

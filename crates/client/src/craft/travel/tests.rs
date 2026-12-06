@@ -8,11 +8,10 @@ use space_simulation::{
 
 fn live() -> Live {
     let system = space_simulation::fixtures::single();
-    let page = system.first_page();
-    let body = system.on_page(page).next().unwrap().id.clone();
+    let body = system.planets.first().unwrap().id.clone();
     let mut fleet = Fleet::default();
     fleet
-        .spawn(system, page, &body, 400_000.0, Launch::Circular, 0.0)
+        .spawn(system, &body, 400_000.0, Launch::Circular, 0.0)
         .unwrap();
     fleet.craft.remove(0)
 }
@@ -237,7 +236,7 @@ fn a_spawned_ship_is_anchored_where_arrival_would_put_it() {
     let system = space_simulation::generated_system(&star.id, [0.0; 3]).unwrap();
     let mut fleet = Fleet::default();
     fleet
-        .spawn(system, 0, &star.id, 1e9, Launch::Circular, 12.34)
+        .spawn(system, &star.id, 1e9, Launch::Circular, 12.34)
         .unwrap();
     let live = &fleet.craft[0];
     assert_eq!(live.origin_pc, star.position_pc);

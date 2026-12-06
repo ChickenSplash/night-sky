@@ -1,6 +1,6 @@
 //! Every panel action goes through `UiCommand`, whether it comes from egui or a
-//! developer API command. Lists and tasks are named by ID, so a
-//! data refresh that reorders them cannot redirect a click.
+//! developer API command. Stars, planets and craft are named by ID, so a
+//! refresh that reorders them cannot redirect a click.
 use crate::{Clock, Navigation, Selection, navigation::presentation::PresentationMode};
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -394,10 +394,9 @@ fn spawn_body(body: Option<&str>, nav: &Navigation) -> Option<String> {
         Some(Selection::Barycentre(id)) => return Some(id.clone()),
         _ => {}
     }
-    nav.location_body.clone().or_else(|| {
-        nav.system()
-            .map(|system| crate::navigation::objects::star_id(system, nav.page))
-    })
+    nav.location_body
+        .clone()
+        .or_else(|| nav.system().map(|system| system.id.clone()))
 }
 
 /// The craft a thrust command steers: the one named, else the selected
@@ -425,7 +424,6 @@ fn view_galaxy(nav: &mut Navigation) {
     let home = DVec3::from_array(GalaxyModel::milky_way().home_pc);
     let eye = DVec3::new(0.0, 38000.0, 0.0);
     nav.leave_for_home_frame();
-    nav.page = 0;
     nav.selection = None;
     nav.following = false;
     nav.presentation_mode = PresentationMode::Simulation;
@@ -479,12 +477,9 @@ pub fn apply(
             }
             UiCommand::Inspect { planet } => {
                 if crate::navigation::objects::planet(planet).is_some() {
-                    let local = nav.system().is_some_and(|system| {
-                        system
-                            .planets
-                            .iter()
-                            .any(|body| body.id == *planet && body.page() == nav.page)
-                    });
+                    let local = nav
+                        .system()
+                        .is_some_and(|system| system.planets.iter().any(|body| body.id == *planet));
                     nav.select(Some(Selection::Planet(planet.clone())));
                     if !local {
                         nav.following = false;
@@ -538,9 +533,9 @@ pub fn apply(
                 let spawned = spawn_body(body.as_deref(), &nav)
                     .ok_or_else(|| "nothing to spawn at".to_owned())
                     .and_then(|body| crate::craft::locate_body(&nav, &field, &body))
-                    .and_then(|(system, page, body)| {
+                    .and_then(|(system, body)| {
                         let altitude = altitude_km * 1_000.0;
-                        fleet.spawn(system, page, &body, altitude, launch, clock.0.seconds)
+                        fleet.spawn(system, &body, altitude, launch, clock.0.seconds)
                     });
                 match spawned {
                     Ok(id) => nav.select(Some(Selection::Craft(id))),
@@ -598,7 +593,6 @@ pub fn apply(
                         nav.visit = None;
                     } else {
                         nav.visit = Some(Box::new(live.field.system().clone()));
-                        nav.page = live.field.page();
                     }
                     nav.select(Some(Selection::Craft(id.clone())));
                     nav.follow_craft();

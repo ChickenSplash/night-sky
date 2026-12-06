@@ -75,7 +75,7 @@ pub(super) fn canvas_overlay(
     // Bevy viewport coordinates are window logical pixels; egui has a further UI scale.
     let scale = ctx.zoom_factor();
     // A horizontal table needs its captions below each planet: putting them to
-    // the right covers the next planet, especially on pages with many slots.
+    // the right covers the next planet, especially in crowded systems.
     let planets: Vec<_> = markers
         .0
         .iter()
@@ -186,7 +186,7 @@ pub(super) fn canvas_overlay(
             }
         }
     }
-    // Any other click picks from the streamed galaxy, list pages included.
+    // Any other click picks from the streamed galaxy.
     if click
         && let Some(pointer) = pointer.filter(|p| rect.contains(*p))
         && let Some(star) = crate::navigation::galaxy_nav::pick_pointer(
@@ -296,9 +296,7 @@ pub(super) fn selected(
         Marked::Barycentre(id) => {
             nav.selected_barycentre() == Some(id.as_str())
                 || system.is_some_and(|system| {
-                    system.root(nav.page) == Some(id.as_str())
-                        && star
-                            == Some(crate::navigation::objects::star_id(system, nav.page).as_str())
+                    system.root() == Some(id.as_str()) && star == Some(system.id.clone().as_str())
                 })
         }
     }

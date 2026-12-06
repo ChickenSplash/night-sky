@@ -16,12 +16,7 @@ fn breadcrumb_selections_replace_selection_without_moving_the_camera() {
         .resource_mut::<Navigation>()
         .charted
         .insert(system.id.clone(), position);
-    let before = (
-        nav(&app).target,
-        nav(&app).eye,
-        nav(&app).distance,
-        nav(&app).page,
-    );
+    let before = (nav(&app).target, nav(&app).eye, nav(&app).distance);
     send(&mut app, vec![UiCommand::Inspect { planet: id.clone() }]);
     assert_eq!(nav(&app).selection, Some(Selection::Planet(id.clone())));
     assert!(nav(&app).visit.is_none() && !nav(&app).fly && !nav(&app).following);
@@ -45,12 +40,7 @@ fn breadcrumb_selections_replace_selection_without_moving_the_camera() {
             object
         );
         assert_eq!(
-            (
-                nav(&app).target,
-                nav(&app).eye,
-                nav(&app).distance,
-                nav(&app).page
-            ),
+            (nav(&app).target, nav(&app).eye, nav(&app).distance,),
             before
         );
         assert!(!nav(&app).fly && !nav(&app).following && nav(&app).visit.is_none());
@@ -157,11 +147,10 @@ fn check_refuses_exactly_the_commands_apply_would_ignore() {
     let state = |app: &App| {
         let nav = nav(app);
         format!(
-            "{:?} {:?} {} {} {:?} {:?} {} {}",
+            "{:?} {:?} {} {:?} {:?} {} {}",
             nav.target,
             nav.eye,
             nav.distance,
-            nav.page,
             nav.selection,
             nav.presentation_mode,
             nav.visit.is_some(),
@@ -356,7 +345,6 @@ fn clicking_a_streamed_star_selects_then_visits_its_generated_system() {
         }],
     );
     assert_eq!(nav(&app).presentation_mode, PresentationMode::Table);
-    assert_eq!(nav(&app).page, 0);
 }
 
 #[test]
@@ -536,7 +524,7 @@ fn up_from_a_tracked_planet_frames_its_system_then_climbs_to_its_parent() {
         nav.arrived = true;
         (
             system.planets[0].id.clone(),
-            crate::navigation::presentation::fit_distance(&system, 0),
+            crate::navigation::presentation::fit_distance(&system),
         )
     };
     send(
@@ -591,7 +579,7 @@ fn up_from_a_selected_but_untracked_planet_only_deselects() {
 #[test]
 fn a_loaded_systems_barycentre_can_be_selected_by_id_only_there() {
     let system = fixtures::multiple();
-    let root = system.barycentres_on(0).last().unwrap().id.clone();
+    let root = system.barycentres.iter().last().unwrap().id.clone();
     let mut app = run(vec![]);
     let select = UiCommand::SelectBarycentre { id: root.clone() };
     let check = |app: &App, command: &UiCommand| {

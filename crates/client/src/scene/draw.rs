@@ -2,7 +2,7 @@
 //! the lights and markers gathered while drawing them.
 use super::{
     camera::{CameraPose, SpaceCamera},
-    frames::{page_frame, spin_basis},
+    frames::{spin_basis, system_frame},
     location::{LEAVE_FACTOR, WIDE_METRES, body_range},
 };
 use crate::navigation::presentation::{PresentationMode, TableLayout};
@@ -38,24 +38,26 @@ pub enum Marked {
     Planet(usize),
     /// A craft's ID.
     Craft(String),
-    /// A star of the loaded page, by member ID.
+    /// A star of the loaded system, by member ID.
     Star(String),
-    /// A pair of the loaded page, the whole system's included, by member ID.
+    /// A pair of the loaded system, the whole system's included, by member ID.
     Barycentre(String),
 }
 
 /// Barycentres have nothing to see, so their markers are drawn in one colour.
 pub const BARYCENTRE_COLOUR: [u8; 3] = [175, 195, 215];
 
-/// What a loaded page marks: each star drawn, and each pair, the whole
+/// What a loaded system marks: each star drawn, and each pair, the whole
 /// system's included, except in the table, which gathers them at the primary.
-pub(super) fn member_markers(system: &StarSystem, page: u32, table: bool) -> Vec<Marked> {
+pub(super) fn member_markers(system: &StarSystem, table: bool) -> Vec<Marked> {
     let stars = system
-        .stars_on(page)
+        .stars
+        .iter()
         .take(if table { 1 } else { usize::MAX })
         .map(|star| Marked::Star(star.id.clone()));
     let pairs = system
-        .barycentres_on(page)
+        .barycentres
+        .iter()
         .filter(|_| !table)
         .map(|pair| Marked::Barycentre(pair.id.clone()));
     stars.chain(pairs).collect()
@@ -174,7 +176,7 @@ struct Canvas<'a> {
     pose: &'a CameraPose,
     nav: &'a Navigation,
     system: &'a StarSystem,
-    /// Plane of the page on display.
+    /// Plane of the system on display.
     frame: DQuat,
     seconds: f64,
     photometry: &'a Photometry,
@@ -372,25 +374,20 @@ impl Canvas<'_> {
         }
     }
 
-    /// Where a star or barycentre of the page is drawn, in its orbital-plane
+    /// Where a star or barycentre of the system is drawn, in its orbital-plane
     /// axes: on its orbit, or gathered at the primary in the table.
     fn member(&self, id: &str) -> DVec3 {
-        let orbital = DVec3::from_array(member_position(
-            self.system,
-            self.pose.page,
-            id,
-            self.seconds,
-        ));
+        let orbital = DVec3::from_array(member_position(self.system, id, self.seconds));
         orbital * (1.0 - self.pose.layout)
     }
 
-    /// The visited page's stars, within `body_range`, with a marker for each
+    /// The visited system's stars, within `body_range`, with a marker for each
     /// star and pair. Every other star, including the rest of its list, is a
     /// streamed galactic point. The table shows only the primary, its largest.
     fn stars(&self, gizmos: &mut Gizmos, lights: &mut Lights, markers: &mut Vec<Marker>) {
         let (pose, system) = (self.pose, self.system);
         let table = pose.layout > 0.5;
-        let stars: Vec<_> = system.stars_on(pose.page).collect();
+        let stars: Vec<_> = system.stars.iter().collect();
         if stars.is_empty() {
             self.star(gizmos, lights, None, DVec3::ZERO);
         }
@@ -401,7 +398,7 @@ impl Canvas<'_> {
                 drawn.push((body, pixels));
             }
         }
-        for object in member_markers(system, pose.page, table) {
+        for object in member_markers(system, table) {
             let (Marked::Star(id) | Marked::Barycentre(id)) = &object else {
                 continue;
             };
@@ -414,7 +411,7 @@ impl Canvas<'_> {
                 point,
                 depth: self.depth(centre),
                 radius: star.and_then(|(_, pixels)| *pixels).unwrap_or(0.0).max(5.0),
-                label: crate::navigation::objects::page_member_label(system, pose.page, id),
+                label: crate::navigation::objects::system_member_label(system, id),
                 colour: star.map_or(BARYCENTRE_COLOUR, |(body, _)| body.colour),
                 object,
             });
@@ -483,10 +480,10 @@ impl Canvas<'_> {
 
     /// Each star's orbit around its pair's barycentre, which itself moves.
     fn star_orbits(&self, gizmos: &mut Gizmos) {
-        let (page, system) = (self.pose.page, self.system);
-        for pair in system.barycentres_on(page) {
+        let system = self.system;
+        for pair in system.barycentres.iter() {
             let centre = self.member(&pair.id);
-            let masses = pair.members.each_ref().map(|m| system.member_mass(page, m));
+            let masses = pair.members.each_ref().map(|m| system.member_mass(m));
             let total = masses[0] + masses[1];
             for share in [-masses[1] / total, masses[0] / total] {
                 self.strip(
@@ -502,15 +499,14 @@ impl Canvas<'_> {
     }
 
     /// Light reaching a planet at `orbital` (drawn at `drawn`, both in the
-    /// page's axes) from each star, brightest first.
+    /// system's axes) from each star, brightest first.
     fn illumination(&self, orbital: DVec3, drawn: DVec3) -> Vec<Illumination> {
-        let page = self.pose.page;
         let mut light: Vec<Illumination> = self
             .system
-            .stars_on(page)
+            .stars
+            .iter()
             .map(|star| {
-                let at =
-                    DVec3::from_array(member_position(self.system, page, &star.id, self.seconds));
+                let at = DVec3::from_array(member_position(self.system, &star.id, self.seconds));
                 Illumination {
                     // Lit from the stars even in the table, which is only a layout.
                     towards: (self.frame * (self.member(&star.id) - drawn))
@@ -529,7 +525,7 @@ impl Canvas<'_> {
         light
     }
 
-    /// The destination page's planets, blending between running orbits and the
+    /// The destination system's planets, blending between running orbits and the
     /// table row while the camera flies. Orbital radii are never presentation-scaled.
     fn planets(
         &self,
@@ -539,14 +535,14 @@ impl Canvas<'_> {
         lights: &mut Lights,
     ) {
         let (nav, pose, system) = (self.nav, self.pose, self.system);
-        let layout = TableLayout::new(system, pose.page);
+        let layout = TableLayout::new(system);
         let place = |local: DVec3| self.frame * local;
         if nav.overlay(nav.orbits)
             && nav.presentation_mode == PresentationMode::Simulation
             && pose.layout <= 0.5
         {
             self.star_orbits(gizmos);
-            for planet in system.on_page(pose.page) {
+            for planet in system.planets.iter() {
                 let host = self.member(&planet.host);
                 self.strip(
                     gizmos,
@@ -558,9 +554,6 @@ impl Canvas<'_> {
             }
         }
         for (index, planet) in system.planets.iter().enumerate() {
-            if planet.page() != pose.page {
-                continue;
-            }
             let orbital = DVec3::from_array(planet_position(system, planet, seconds));
             let local = orbital.lerp(layout.position(planet), pose.layout);
             let galactic = place(local);
@@ -629,7 +622,7 @@ impl Canvas<'_> {
 }
 
 impl Canvas<'_> {
-    /// Each craft of the page as a test hull at its true size, turned to
+    /// Each craft of the system as a test hull at its true size, turned to
     /// its attitude, and its marker. Only orbital positions have craft.
     fn craft(&self, gizmos: &mut Gizmos, fleet: &crate::craft::Fleet, markers: &mut Vec<Marker>) {
         if self.pose.layout > 0.0 {
@@ -668,7 +661,7 @@ impl Canvas<'_> {
             }
             if self.nav.overlay(self.nav.predicted_paths)
                 && self.nav.selection == Some(crate::Selection::Craft(live.craft.id.clone()))
-                && live.star() == crate::navigation::objects::star_id(self.system, self.pose.page)
+                && live.star() == self.system.id.clone()
             {
                 self.trajectory(gizmos, live);
             }
@@ -747,7 +740,7 @@ pub fn draw(
     };
     // During a system-to-system flight the camera may still be near the departure
     // star. Do not draw the destination's AU-scale orbits from interstellar range.
-    let planets_shown = visited.is_some() && body_range(&nav, system, &pose).is_some();
+    let planets_shown = visited.is_some() && body_range(&nav, system).is_some();
     let canvas = Canvas {
         camera,
         view,
@@ -756,7 +749,7 @@ pub fn draw(
         pose: &pose,
         nav: &nav,
         system,
-        frame: page_frame(system, pose.page),
+        frame: system_frame(system),
         seconds: clock.0.seconds,
         photometry: &photometry,
         frame_ly: rig.frame_ly,
@@ -765,7 +758,7 @@ pub fn draw(
         giant_descent: debug.giant_descent && debug.atmospheres,
     };
     let markers = &mut markers.0;
-    if let Some(range) = body_range(&nav, system, &pose) {
+    if let Some(range) = body_range(&nav, system) {
         // Zero where the camera arrives, and so where galactic points become
         // bodies, full at half that distance.
         let arrive = range / LEAVE_FACTOR;
