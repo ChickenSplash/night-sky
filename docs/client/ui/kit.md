@@ -18,7 +18,6 @@ Paths are relative to `crates/client/src/`.
 | `ui/canvas.rs` | Scene captions, markers and picking overlays |
 | `ui/breadcrumb.rs` | Independent location/selection trails and selection-driven inspector |
 | `ui/inspector.rs` | Shared object descriptions, available actions and cached facts |
-| `ui/tasks.rs` | List/task filtering, sorting, status groups and navigation commands |
 | `ui/browser/` | Query editing, registry-driven picker and selected-result view |
 | `ui/terminal.rs` | Thin terminal-theme adapter used by `devtools/` |
 | `ui/kit/` | Reusable controls, themes, interaction and layout animation |
@@ -95,7 +94,7 @@ Keep its existing scene-specific appearance and pointer-capture behaviour.
 
 ## Windows and scrolling
 
-- `kit::Window` is shared by the browser, Tasks, Object Inspector and debug
+- `kit::Window` is shared by the browser, Object Inspector and debug
   console. `Window::new(key, title)` takes a stable key: egui state, the
   remembered position and the dock choice belong to the key, not the title.
   Sizes are set with the `size`/`min_size` builder methods.

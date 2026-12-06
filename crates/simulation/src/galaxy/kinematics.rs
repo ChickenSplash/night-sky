@@ -143,11 +143,14 @@ fn compose(p: [f64; 3], radial: f64, along: f64, vertical: f64) -> [f64; 3] {
 }
 
 /// A star system's galactocentric velocity in km/s, from its key and position
-/// in parsecs. Legacy page stars, which have no component, move as thin-disc
-/// stars.
+/// in parsecs. A hand-built system with no cell star, as in tests, is at rest.
 pub fn system_velocity_kms(key: &str, position_pc: [f64; 3]) -> [f64; 3] {
-    let component = crate::galaxy::cells::parse_cell_star(key).map_or(Component::ThinDisc, |c| c.1);
-    let age = crate::system_age_gyr(key);
+    let (Some((_, component, _)), Some(age)) = (
+        crate::galaxy::cells::parse_cell_star(key),
+        crate::system_age_gyr(key),
+    ) else {
+        return [0.0; 3];
+    };
     GalaxyModel::milky_way().star_velocity_kms(key, component, position_pc, age)
 }
 

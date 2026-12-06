@@ -434,7 +434,6 @@ impl Hierarchy {
         (0..self.pairs.len())
             .map(|p| Barycentre {
                 id: self.id(key, Node::Pair(p)),
-                page: 0,
                 component: self.letters(Node::Pair(p)),
                 members: self.pairs[p].members.map(|m| self.id(key, m)),
                 orbit: self.pairs[p].orbit,
@@ -789,12 +788,12 @@ pub fn member_letters(id: &str) -> &str {
 }
 
 /// A planet's catalogue name: exoplanet style, "b" for the innermost, after
-/// `separator` around a single star, else with its host star's letter ("Ab")
+/// a space around a single star, else with its host star's letter ("Ab")
 /// or its pair's in brackets ("(AB) b").
-pub fn designation(name: &str, separator: &str, host_letters: &str, index: usize) -> String {
+pub fn designation(name: &str, host_letters: &str, index: usize) -> String {
     let letter = (b'b' + index as u8) as char;
     match host_letters.len() {
-        0 => format!("{name}{separator}{letter}"),
+        0 => format!("{name} {letter}"),
         1 => format!("{name} {host_letters}{letter}"),
         _ => format!("{name} ({host_letters}) {letter}"),
     }
@@ -964,7 +963,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn page_age_endpoints_are_not_limited_to_galactic_thirteen_gyr() {
+    fn ageless_draw_endpoints_are_not_limited_to_galactic_thirteen_gyr() {
         let mut rng = Rng::new("coverage:age-endpoints");
         for (stage, birth_mass, kelvin, expected_ceiling) in [
             (Stage::Main, 0.08, 2600.0, 10.0),
@@ -1149,15 +1148,12 @@ mod tests {
 
     #[test]
     fn designations_follow_exoplanet_style() {
-        assert_eq!(designation("TS 1-2-3", " ", "", 0), "TS 1-2-3 b");
-        assert_eq!(
-            designation("Flight Operations 2", "", "", 1),
-            "Flight Operations 2c"
-        );
-        assert_eq!(designation("TS 1-2-3", " ", "B", 0), "TS 1-2-3 Bb");
-        assert_eq!(designation("TS 1-2-3", " ", "AB", 2), "TS 1-2-3 (AB) d");
+        assert_eq!(designation("TS 1-2-3", "", 0), "TS 1-2-3 b");
+        assert_eq!(designation("TS 1-2-3", "", 1), "TS 1-2-3 c");
+        assert_eq!(designation("TS 1-2-3", "B", 0), "TS 1-2-3 Bb");
+        assert_eq!(designation("TS 1-2-3", "AB", 2), "TS 1-2-3 (AB) d");
         assert_eq!(system_key("g1.2.3#AB/4"), "g1.2.3");
-        assert_eq!(system_key("list:page-3"), "list:page-3");
+        assert_eq!(system_key("g1.2.3"), "g1.2.3");
         assert_eq!(member_letters("g1.2.3#B/0"), "B");
         assert_eq!(member_letters("g1.2.3/0"), "");
     }

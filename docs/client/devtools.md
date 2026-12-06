@@ -19,7 +19,7 @@ New debug readouts/switches belong here, not in separate windows or the canvas.
 | `settings` | Display, quality, rendering and a collapsed-by-default debug section, with all global visual switches |
 | `atmosphere` | Optional selected-planet override, presets and sliders for debug air, global shader steps, override top/optical depths, GPU frame and transparent-pass times |
 | `controls` | Shortcut help |
-| `state` | Camera, location, open list, anchor/page, presentation, selection, anchor star, clock and shown search |
+| `state` | Camera, location, visited system, anchor, presentation, selection, anchor star, clock and shown search |
 | `tools` | GPU/core-load tests and bug report |
 
 Performance sections are collapsible and skip UI work while closed. Counts are

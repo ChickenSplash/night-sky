@@ -2,7 +2,7 @@
 use crate::render::debug::RenderDebug;
 use crate::scene::{CameraPose, CameraRig};
 use crate::stars::stream::{FrameSample, Starfield, StreamMetrics};
-use crate::{Clock, Navigation, Universe};
+use crate::{Clock, Navigation};
 use bevy::{diagnostic::DiagnosticsStore, platform::time::Instant, prelude::*};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -60,12 +60,7 @@ pub(super) fn publish(
     mut snapshot: ResMut<Snapshot>,
     mut metrics: ResMut<StreamMetrics>,
     field: Res<Starfield>,
-    scene: (
-        Res<Universe>,
-        Res<Navigation>,
-        Res<Clock>,
-        Res<crate::craft::Fleet>,
-    ),
+    scene: (Res<Navigation>, Res<Clock>, Res<crate::craft::Fleet>),
     camera: (Res<CameraPose>, Res<CameraRig>),
     render: Rendering,
     time: Res<Time>,
@@ -74,10 +69,6 @@ pub(super) fn publish(
     metrics.record_frame(time.delta_secs_f64() * 1000.0);
     metrics.instrumentation_latest.record_ms = record_start.elapsed().as_secs_f64() * 1000.0;
     metrics.instrumentation_latest.snapshot_ms = 0.0;
-    // Invalidate even on frames when snapshot publishing is rate-limited.
-    if scene.0.is_changed() {
-        snapshot.inspector.invalidate();
-    }
     if snapshot.writer.is_none() && snapshot.http.is_none() {
         return;
     }
@@ -90,17 +81,16 @@ pub(super) fn publish(
         return;
     }
     let snapshot_start = Instant::now();
-    let (universe, nav, clock, fleet) = scene;
+    let (nav, clock, fleet) = scene;
     let now = fleet.at(clock.0.seconds);
     let (pose, rig) = camera;
     let (debug, diagnostics, searches, browser, tuning, ground) = render;
-    let trail = crate::ui::breadcrumb::trail(&nav, &universe.0);
-    let selection_trail = crate::ui::breadcrumb::selection_trail(&nav, &universe.0, now);
+    let trail = crate::ui::breadcrumb::trail(&nav);
+    let selection_trail = crate::ui::breadcrumb::selection_trail(&nav, now);
     let inspector_object = crate::ui::breadcrumb::inspector_object(&nav, &trail);
     let readout = crate::ui::inspector::readout(
         &inspector_object,
         &nav,
-        &universe.0,
         &field,
         &mut snapshot.inspector,
         now,
@@ -123,14 +113,7 @@ pub(super) fn publish(
         .collect();
     let state = json!({
         "schema_version": 1,
-        // IDs for `jump`, `find_task` and `visit_star`; tasks via the task index.
-        "lists": universe.0.systems.iter().map(|list| json!({
-            "id": list.id, "name": list.name, "tasks": list.tasks().count(),
-            "systems": list.page_stars.iter()
-                .map(|star| json!({"page": star.page, "star": star.id}))
-                .collect::<Vec<_>>(),
-        })).collect::<Vec<_>>(),
-        "list": nav.list().and_then(|i| Some(universe.0.systems.get(i)?.id.as_str())),
+        "system": nav.system().map(|system| system.id.as_str()),
         "trail": trail.iter().map(|c| &c.label).collect::<Vec<_>>(),
         "selection_trail": selection_trail.iter().map(|c| &c.label).collect::<Vec<_>>(),
         "selection": nav.selection.as_ref().map(crate::Selection::object),
@@ -142,7 +125,7 @@ pub(super) fn publish(
         }),
         "inspector_object": inspector_object,
         "inspector": readout,
-        "page": nav.page, "presentation_mode": nav.presentation_mode,
+        "presentation_mode": nav.presentation_mode,
         "paused": clock.0.paused,
         "clock": {"seconds": clock.0.seconds, "rate": clock.0.rate,
             "effective_rate": if clock.0.paused { 0.0 } else { fleet.safe_rate(clock.0.rate) },
@@ -201,10 +184,11 @@ pub(super) fn publish(
     });
     {
         let mut state = state;
-        // Same authoritative records as the rendered page, not loader candidates.
-        state["planet_results"] = json!(nav.system(&universe.0).map(|system| {
+        // Same authoritative records as the rendered system, not loader candidates.
+        state["planet_results"] = json!(nav.system().map(|system| {
             system
-                .on_page(nav.page)
+                .planets
+                .iter()
                 .map(|planet| {
                     json!({
                         "id": planet.id,
@@ -306,7 +290,6 @@ mod tests {
         })
         .insert_resource(StreamMetrics::default())
         .insert_resource(Starfield::default())
-        .insert_resource(Universe(space_simulation::demo_galaxy()))
         .insert_resource(Navigation::default())
         .insert_resource(Clock::default())
         .init_resource::<crate::craft::Fleet>()
@@ -328,13 +311,7 @@ mod tests {
         assert_eq!(state["search"]["browser_open"], false);
         assert!(state["search"]["requests"].is_array());
         assert!(state["search"]["shared_cpu_threads"].as_u64().unwrap() >= 1);
-        let galaxy = &app.world().resource::<Universe>().0;
-        assert_eq!(state["lists"][0]["id"], galaxy.systems[0].id);
-        assert_eq!(
-            state["lists"][0]["systems"][0]["star"],
-            galaxy.systems[0].page_stars[0].id
-        );
-        assert!(state["lists"][0]["tasks"].as_u64().unwrap() > 0);
+        assert_eq!(state["system"], Value::Null);
         assert!(state["trail"].is_array());
         assert!(state["display"]["realistic"].is_boolean());
         assert_eq!(state["debug"]["split_multiples"], true);
@@ -356,9 +333,7 @@ mod tests {
         assert!(receiver.try_recv().is_err());
         assert_eq!(app.world().resource::<StreamMetrics>().history.len(), 2);
         let shared = std::sync::Arc::new(std::sync::Mutex::new(None));
-        let planet = app.world().resource::<Universe>().0.systems[0].planets[0]
-            .id
-            .clone();
+        let planet = space_simulation::fixtures::single().planets[0].id.clone();
         {
             let mut nav = app.world_mut().resource_mut::<Navigation>();
             nav.selection = Some(crate::Selection::Planet(planet));

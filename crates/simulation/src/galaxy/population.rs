@@ -35,7 +35,7 @@ pub fn tier_limit(tier: usize) -> f64 {
     4f64.powi(TOP - tier as i32)
 }
 
-/// Faintest apparent magnitude of the streamed sky, and of stars lists may use.
+/// Faintest apparent magnitude of the streamed sky by default.
 pub const VISIBLE_MAGNITUDE: f64 = 6.5;
 const SUN_ABSOLUTE_MAGNITUDE: f64 = 4.83;
 

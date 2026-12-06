@@ -18,7 +18,6 @@ use crate::{
 use bevy::math::DVec3;
 use bevy_egui::egui;
 use presentation::{Fact, Section, Value};
-use space_shared::Galaxy;
 use space_simulation::{
     LY_METRES,
     galaxy::{GalaxyModel, PC_METRES},
@@ -32,27 +31,21 @@ pub struct Cache {
 }
 
 impl Cache {
-    pub fn invalidate(&mut self) {
-        self.key = None;
-    }
-
     /// A star's facts include its motion once its position is known. A
     /// craft's change every frame, so are never kept. A planet's change with
     /// its loaded revision.
     pub(crate) fn get(
         &mut self,
         object: &ObjectRef,
-        galaxy: &Galaxy,
         position_ly: Option<DVec3>,
         now: Now,
         active: Option<&space_shared::StarSystem>,
     ) -> &Info {
-        // Loaded records may change without changing the object ID, as when a
-        // backend snapshot arrives. Remote inspection stays on generated facts.
+        // Loaded records may change without changing the object ID. Remote
+        // inspection stays on generated facts.
         let physical_revision = match object {
             ObjectRef::Planet { id } => active
                 .into_iter()
-                .chain(galaxy.systems.iter())
                 .flat_map(|s| &s.planets)
                 .find(|p| p.id == *id)
                 .and_then(|p| p.initial_result.as_ref())
@@ -63,7 +56,7 @@ impl Cache {
             || self.physical_revision != physical_revision
             || matches!(object, ObjectRef::Craft { .. })
         {
-            self.info = describe_with(object, galaxy, position_ly, now, active);
+            self.info = describe_with(object, position_ly, now, active);
             self.key = Some((object.clone(), position_ly));
             self.physical_revision = physical_revision;
         }
@@ -79,8 +72,6 @@ pub struct Info {
     pub fields: Vec<Fact>,
     section: Section,
     pub note: String,
-    description: String,
-    url: Option<String>,
     /// Galactocentric, km/s, for a located star or system.
     velocity_kms: Option<[f64; 3]>,
 }
@@ -125,12 +116,11 @@ impl Info {
 pub(crate) fn position_ly(
     object: &ObjectRef,
     nav: &Navigation,
-    galaxy: &Galaxy,
     field: &Starfield,
 ) -> Option<DVec3> {
     match object {
         ObjectRef::Star { id } | ObjectRef::Barycentre { id } => {
-            crate::navigation::galaxy_nav::selectable_star(nav, galaxy, field, id)
+            crate::navigation::galaxy_nav::selectable_star(nav, field, id)
                 .map(|star| star.position_ly)
         }
         _ => None,
@@ -139,13 +129,12 @@ pub(crate) fn position_ly(
 
 /// `position_ly` is the system's, from home, when known.
 #[cfg(test)]
-pub fn describe(object: &ObjectRef, galaxy: &Galaxy, position_ly: Option<DVec3>, now: Now) -> Info {
-    describe_with(object, galaxy, position_ly, now, None)
+pub fn describe(object: &ObjectRef, position_ly: Option<DVec3>, now: Now) -> Info {
+    describe_with(object, position_ly, now, None)
 }
 
 fn describe_with(
     object: &ObjectRef,
-    galaxy: &Galaxy,
     position_ly: Option<DVec3>,
     now: Now,
     active: Option<&space_shared::StarSystem>,
@@ -174,32 +163,25 @@ fn describe_with(
             );
             info.note = "Simulation model · not catalogue measurements".into();
         }
-        ObjectRef::List { id } => {
-            if let Some(system) = galaxy.systems.iter().find(|system| system.id == *id) {
-                info.title = system.name.clone();
-                info.fact("Systems", system.pages().len().to_string());
-                info.fact("Tasks", system.tasks().count().to_string());
-                info.note = galaxy.source.clone();
-            }
-        }
         ObjectRef::Star { id } | ObjectRef::Barycentre { id } => {
             let key = space_simulation::star::multiple::system_key(id);
-            if let Some((system, page)) = objects::system(galaxy, key) {
-                let name = crate::navigation::galaxy_nav::label(galaxy, key);
+            if let Some(system) = objects::system(key) {
+                let name = space_simulation::galaxy::cells::catalogue_name(key);
                 let velocity = position_ly.map(|at| velocity_kms(key, at));
                 // The system as a whole is its outermost barycentre.
                 let member = if id == key {
-                    system.root(page).unwrap_or(key).to_owned()
+                    system.root().unwrap_or(key).to_owned()
                 } else {
                     id.clone()
                 };
                 if let Some(pair) = system.barycentre(&member) {
                     info.title = objects::member_label(&name, &pair.component);
-                    pair_facts(&mut info, &system, page, pair, id == key);
+                    pair_facts(&mut info, &system, pair, id == key);
                 } else if let Some(star) = system
-                    .stars_on(page)
+                    .stars
+                    .iter()
                     .find(|star| star.id == member)
-                    .or_else(|| system.star(page))
+                    .or_else(|| system.primary())
                 {
                     info.title = objects::member_label(&name, &star.component);
                     info.fact("Type", format!("{} · {}", star.kind, star.spectral));
@@ -224,7 +206,7 @@ fn describe_with(
                     );
                     info.fact("Rotation", rotation_text(star.spin.period_hours));
                     info.fact("Axial tilt", crate::format::tilt_text(star.spin.tilt_rad));
-                    if let Some(pair) = system.pair_of(page, &star.id) {
+                    if let Some(pair) = system.pair_of(&star.id) {
                         let other = pair.members.iter().find(|m| **m != star.id);
                         let partner = other.map_or("", |m| member_component(&system, m));
                         info.fact("Companion", objects::member_label(&name, partner));
@@ -241,10 +223,10 @@ fn describe_with(
         }
         ObjectRef::Planet { id } => {
             if let Some(star) = objects::parent_star(id)
-                && let Some((system, _)) = active
+                && let Some(system) = active
                     .filter(|s| s.planets.iter().any(|p| p.id == *id))
-                    .map(|s| (std::borrow::Cow::Borrowed(s), 0))
-                    .or_else(|| objects::system(galaxy, star))
+                    .map(std::borrow::Cow::Borrowed)
+                    .or_else(|| objects::system(star).map(std::borrow::Cow::Owned))
                 && let Some(planet) = system.planets.iter().find(|planet| planet.id == *id)
             {
                 let days = space_simulation::planet_period(&system, planet) / 86400.0;
@@ -253,7 +235,7 @@ fn describe_with(
                     info.interior = planet.initial_result.as_ref().map(|r| r.record.clone());
                 }
                 info.field("planet.class", "Type", None, planet.class.clone());
-                if system.barycentres_on(planet.page()).next().is_some() {
+                if !system.barycentres.is_empty() {
                     let host: Vec<_> = member_component(&system, &planet.host)
                         .chars()
                         .map(String::from)
@@ -392,34 +374,11 @@ fn describe_with(
                 atmosphere::facts(&mut info, planet.environment.as_ref());
                 planet_layout::organise(&mut info, planet);
                 info.section = Section::Overview;
-                if let Some(task) = &planet.task {
-                    info.field("task.name", "Task", None, task.name.clone());
-                    info.field("task.status", "Status", None, task.status.clone());
-                    info.field(
-                        "task.assignees",
-                        "Assigned",
-                        None,
-                        if task.assignees.is_empty() {
-                            "Nobody".into()
-                        } else {
-                            task.assignees.join(", ")
-                        },
-                    );
-                    info.field(
-                        "task.due",
-                        "Due",
-                        None,
-                        task.due_date_ms
-                            .map_or("No due date".into(), crate::format::due_text),
-                    );
-                    info.description = task.description.clone();
-                    info.url = task.url.clone();
-                }
             }
         }
         ObjectRef::Craft { id } => {
             if let Some(live) = now.get(id) {
-                let (title, rows) = crate::craft::facts(live, galaxy, now.seconds);
+                let (title, rows) = crate::craft::facts(live, now.seconds);
                 info.title = title;
                 for (label, value) in rows {
                     info.fact(&label, value);
@@ -462,13 +421,13 @@ fn member_component<'a>(system: &'a space_shared::StarSystem, id: &'a str) -> &'
 fn pair_facts(
     info: &mut Info,
     system: &space_shared::StarSystem,
-    page: u32,
     pair: &space_shared::Barycentre,
     whole: bool,
 ) {
     use crate::format::{luminosity_text, period_text};
     let stars: Vec<_> = system
-        .stars_on(page)
+        .stars
+        .iter()
         .filter(|star| pair.component.contains(star.component.as_str()))
         .collect();
     let kind = match stars.len() {
@@ -492,7 +451,7 @@ fn pair_facts(
     }
     let [first, second] = pair.members.each_ref().map(|m| member_component(system, m));
     info.fact("Pair", format!("{first} and {second}"));
-    let mass = system.member_mass(page, &pair.id);
+    let mass = system.member_mass(&pair.id);
     info.fact("Total mass", format!("{} solar masses", number(mass, 2)));
     let light: f64 = stars.iter().map(|s| s.luminosity_solar).sum();
     info.fact("Luminosity", format!("{} solar", luminosity_text(light)));
@@ -514,59 +473,24 @@ pub struct Action {
 }
 
 /// Unreachable actions are left out rather than shown doing nothing.
-pub fn actions(
-    object: &ObjectRef,
-    nav: &Navigation,
-    galaxy: &Galaxy,
-    field: &Starfield,
-    now: Now,
-) -> Vec<Action> {
-    let visited_star = nav
-        .location(galaxy)
-        .map(|system| objects::star_id(system, nav.page));
+pub fn actions(object: &ObjectRef, nav: &Navigation, field: &Starfield, now: Now) -> Vec<Action> {
+    let visited_star = nav.location().map(|system| system.id.clone());
     match object {
         ObjectRef::Galaxy => vec![Action {
             label: "View from above".into(),
             current: false,
             command: UiCommand::ViewGalaxy,
         }],
-        ObjectRef::List { id } => {
-            let mut actions = vec![Action {
-                label: "Constellation view".into(),
-                current: nav.presentation_mode == PresentationMode::Constellation
-                    && nav
-                        .list()
-                        .is_some_and(|index| galaxy.systems[index].id == *id),
-                command: UiCommand::Jump { list: id.clone() },
-            }];
-            if let Some((pages, Some(current))) = list_pages(id, nav, galaxy) {
-                for (label, step) in [("Previous system", -1), ("Next system", 1)] {
-                    if let Some(page) = current
-                        .checked_add_signed(step)
-                        .and_then(|index| pages.get(index))
-                    {
-                        actions.push(Action {
-                            label: label.into(),
-                            current: false,
-                            command: page.command.clone(),
-                        });
-                    }
-                }
-            }
-            actions
-        }
         ObjectRef::Star { id } | ObjectRef::Barycentre { id } => {
             // Any member acts for its whole system.
             let id = &space_simulation::star::multiple::system_key(id).to_owned();
-            if !crate::navigation::galaxy_nav::reachable(nav, galaxy, field, id) {
+            if !crate::navigation::galaxy_nav::reachable(nav, field, id) {
                 return Vec::new();
             }
             let here = visited_star.as_deref() == Some(id.as_str());
             let showing = |mode| {
                 nav.presentation_mode == mode
-                    && nav
-                        .system(galaxy)
-                        .is_some_and(|system| objects::star_id(system, nav.page) == *id)
+                    && nav.system().is_some_and(|system| system.id.clone() == *id)
             };
             let visit = |label: &str, presentation_mode| Action {
                 label: label.into(),
@@ -577,7 +501,7 @@ pub fn actions(
                     presentation_mode,
                 },
             };
-            let mut actions = vec![
+            vec![
                 visit(
                     if here {
                         "Frame system"
@@ -587,20 +511,15 @@ pub fn actions(
                     PresentationMode::Simulation,
                 ),
                 visit("Table view", PresentationMode::Table),
-            ];
-            if objects::known_system(galaxy, id).is_some() {
-                actions.push(visit("Constellation view", PresentationMode::Constellation));
-            }
-            actions
+            ]
         }
         ObjectRef::Planet { id } => {
             let local = nav
-                .system(galaxy)
+                .system()
                 .is_some_and(|system| system.planets.iter().any(|planet| planet.id == *id));
             let reachable = local
-                || objects::parent_star(id).is_some_and(|star| {
-                    crate::navigation::galaxy_nav::reachable(nav, galaxy, field, star)
-                });
+                || objects::parent_star(id)
+                    .is_some_and(|star| crate::navigation::galaxy_nav::reachable(nav, field, star));
             if !reachable {
                 return Vec::new();
             }
@@ -625,58 +544,18 @@ pub fn actions(
     }
 }
 
-/// A list's systems in page order, and which one is current: the selected
-/// star when it belongs to this list, else the open list's page. Each acts
-/// like clicking its star: select it, or visit it once selected.
-fn list_pages(id: &str, nav: &Navigation, galaxy: &Galaxy) -> Option<(Vec<Action>, Option<usize>)> {
-    let index = galaxy.systems.iter().position(|list| list.id == id)?;
-    let system = &galaxy.systems[index];
-    let pages = system.pages();
-    let current_page = nav
-        .selected_star()
-        .and_then(|star| crate::navigation::galaxy_nav::mapped(galaxy, &star.id))
-        .filter(|(list, _)| *list == index)
-        .map(|(_, page)| page)
-        .or_else(|| (nav.list() == Some(index)).then_some(nav.page));
-    let mut tasks = std::collections::HashMap::<u32, usize>::new();
-    for (planet, _) in system.tasks() {
-        *tasks.entry(system.planets[planet].page()).or_default() += 1;
-    }
-    let actions = pages
-        .iter()
-        .enumerate()
-        .map(|(number, &page)| {
-            let count = tasks.get(&page).copied().unwrap_or(0);
-            Action {
-                label: format!(
-                    "System {} · {count} task{}",
-                    number + 1,
-                    if count == 1 { "" } else { "s" }
-                ),
-                current: current_page == Some(page),
-                command: UiCommand::PickStar {
-                    id: objects::star_id(system, page),
-                },
-            }
-        })
-        .collect();
-    let current = current_page.and_then(|page| pages.iter().position(|p| *p == page));
-    Some((actions, current))
-}
-
 /// Read-only developer view of the very same facts and available UI actions.
-/// Unreachable actions remain omitted; task links are URLs, not app commands.
+/// Unreachable actions remain omitted.
 pub fn readout(
     object: &ObjectRef,
     nav: &Navigation,
-    galaxy: &Galaxy,
     field: &Starfield,
     cache: &mut Cache,
     now: Now,
 ) -> serde_json::Value {
     use serde_json::json;
-    let position = position_ly(object, nav, galaxy, field);
-    let info = cache.get(object, galaxy, position, now, nav.system(galaxy));
+    let position = position_ly(object, nav, field);
+    let info = cache.get(object, position, now, nav.system());
     let export = |action: Action, group: &str| {
         json!({
             "label": action.label, "current": action.current, "available": true,
@@ -684,29 +563,16 @@ pub fn readout(
             "commands": [action.command],
         })
     };
-    let mut buttons = Vec::new();
-    if let Some(url) = &info.url {
-        buttons.push(
-            json!({"label": "Open task link ↗", "kind": "link", "group": "task",
-            "current": false, "available": true, "url": url, "commands": []}),
-        );
-    }
-    buttons.extend(
-        actions(object, nav, galaxy, field, now)
-            .into_iter()
-            .map(|action| export(action, "navigation")),
-    );
-    if let ObjectRef::List { id } = object
-        && let Some((systems, _)) = list_pages(id, nav, galaxy)
-    {
-        buttons.extend(systems.into_iter().map(|action| export(action, "systems")));
-    }
+    let buttons: Vec<_> = actions(object, nav, field, now)
+        .into_iter()
+        .map(|action| export(action, "navigation"))
+        .collect();
     json!({
         "object": object,
         "title": info.title,
         "facts": info.rows().map(|(label, value)| json!({"label": label, "value": value})).collect::<Vec<_>>(),
         "fields": info.fields,
-        "description": info.description, "note": info.note, "actions": buttons,
+        "note": info.note, "actions": buttons,
         "velocity_kms": info.velocity_kms,
     })
 }
@@ -742,14 +608,13 @@ pub fn show(
     ui: &mut egui::Ui,
     object: &ObjectRef,
     nav: &Navigation,
-    galaxy: &Galaxy,
     field: &Starfield,
     cache: &mut Cache,
     now: Now,
     out: &mut Vec<UiCommand>,
 ) {
-    let position = position_ly(object, nav, galaxy, field);
-    cache.get(object, galaxy, position, now, nav.system(galaxy));
+    let position = position_ly(object, nav, field);
+    cache.get(object, position, now, nav.system());
     let width = ui.available_width().min(480.0);
     halo_wrapped_text(ui, &cache.info.title, width, CURRENT);
     ui.scope(|ui| {
@@ -784,21 +649,10 @@ pub fn show(
             }
         }
     });
-    if !cache.info.description.is_empty() {
-        halo_wrapped_text(ui, &cache.info.description, width, CURRENT);
-    }
-    if let Some(url) = &cache.info.url {
-        let response = halo_text(ui, "Open task link ↗", egui::Sense::click(), |response| {
-            if response.hovered() { HOVER } else { LINK }
-        });
-        if response.clicked() {
-            ui.ctx().open_url(egui::OpenUrl::new_tab(url));
-        }
-    }
     if !cache.info.note.is_empty() {
         halo_wrapped_text(ui, &cache.info.note, width, LINK);
     }
-    let actions = actions(object, nav, galaxy, field, now);
+    let actions = actions(object, nav, field, now);
     if !actions.is_empty() {
         ui.add_space(HUD_LINE_GAP);
         ui.horizontal_wrapped(|ui| {
@@ -813,19 +667,6 @@ pub fn show(
             }
         });
     }
-    if let ObjectRef::List { id } = object
-        && let Some((systems, _)) = list_pages(id, nav, galaxy)
-    {
-        ui.add_space(HUD_LINE_GAP);
-        ui.scope(|ui| {
-            ui.spacing_mut().item_spacing.y = 4.0;
-            for action in systems {
-                if action_text(ui, &action) {
-                    out.push(action.command);
-                }
-            }
-        });
-    }
 }
 
 #[cfg(test)]
@@ -834,12 +675,12 @@ mod tests {
 
     #[test]
     fn scene_planet_readout_filters_details_without_removing_shared_facts() {
-        let galaxy = space_simulation::demo_galaxy();
-        for planet in galaxy.systems.iter().flat_map(|s| &s.planets) {
+        let systems = space_simulation::fixtures::all();
+        for planet in systems.iter().flat_map(|s| &s.planets) {
             let object = ObjectRef::Planet {
                 id: planet.id.clone(),
             };
-            let info = describe(&object, &galaxy, None, Now::none());
+            let info = describe(&object, None, Now::none());
             let shown: Vec<_> = info
                 .fields
                 .iter()
@@ -872,12 +713,20 @@ mod tests {
 
     #[test]
     fn typed_planet_fields_share_ids_sections_units_values_and_unknowns() {
-        let mut galaxy = space_simulation::demo_galaxy();
-        let planet = &galaxy.systems[0].planets[0];
+        let mut system = space_simulation::fixtures::single();
+        let index = system
+            .planets
+            .iter()
+            .position(|p| {
+                p.environment
+                    .as_ref()
+                    .is_some_and(|e| e.atmosphere.is_some())
+            })
+            .unwrap();
         let object = ObjectRef::Planet {
-            id: planet.id.clone(),
+            id: system.planets[index].id.clone(),
         };
-        let info = describe(&object, &galaxy, None, Now::none());
+        let info = describe(&object, None, Now::none());
         let mut ids = std::collections::HashSet::new();
         for field in &info.fields {
             assert!(ids.insert(&field.id), "duplicate field {}", field.id);
@@ -899,7 +748,6 @@ mod tests {
         let exported = readout(
             &object,
             &Navigation::default(),
-            &galaxy,
             &Starfield::default(),
             &mut Cache::default(),
             Now::none(),
@@ -911,8 +759,8 @@ mod tests {
         let mut relabelled = info.fields.clone();
         relabelled[0].label = "Translated display label".into();
         assert_eq!(info.fields[0].id, relabelled[0].id);
-        galaxy.systems[0].planets[0].physical = None;
-        let unknown = describe(&object, &galaxy, None, Now::none());
+        system.planets[index].physical = None;
+        let unknown = describe_with(&object, None, Now::none(), Some(&system));
         assert!(
             unknown
                 .fields
@@ -924,41 +772,40 @@ mod tests {
 
     #[test]
     fn migration_and_mergers_show_only_when_they_happened() {
-        let mut galaxy = space_simulation::demo_galaxy();
+        let mut system = space_simulation::fixtures::single();
         let object = ObjectRef::Planet {
-            id: galaxy.systems[0].planets[0].id.clone(),
+            id: system.planets[0].id.clone(),
         };
-        let shown = |galaxy: &space_shared::Galaxy, id: &str| {
-            describe(&object, galaxy, None, Now::none())
+        let shown = |system: &space_shared::StarSystem, id: &str| {
+            describe_with(&object, None, Now::none(), Some(system))
                 .fields
                 .iter()
                 .any(|f| f.id == id)
         };
-        let planet = &mut galaxy.systems[0].planets[0];
-        let a = planet.orbit.semi_major_au;
-        planet.history = Some(space_shared::History {
+        let a = system.planets[0].orbit.semi_major_au;
+        system.planets[0].history = Some(space_shared::History {
             formed_au: 1.1 * a,
             mergers: 0,
         });
-        assert!(!shown(&galaxy, "orbit.formed"));
-        assert!(!shown(&galaxy, "orbit.mergers"));
-        galaxy.systems[0].planets[0].history = Some(space_shared::History {
+        assert!(!shown(&system, "orbit.formed"));
+        assert!(!shown(&system, "orbit.mergers"));
+        system.planets[0].history = Some(space_shared::History {
             formed_au: 4.0 * a,
             mergers: 2,
         });
-        assert!(shown(&galaxy, "orbit.formed"));
-        assert!(shown(&galaxy, "orbit.mergers"));
+        assert!(shown(&system, "orbit.formed"));
+        assert!(shown(&system, "orbit.mergers"));
     }
 
     #[test]
     fn spin_orbit_resonances_are_named() {
-        let mut galaxy = space_simulation::demo_galaxy();
+        let mut system = space_simulation::fixtures::single();
         let object = ObjectRef::Planet {
-            id: galaxy.systems[0].planets[0].id.clone(),
+            id: system.planets[0].id.clone(),
         };
-        galaxy.systems[0].planets[0].spin.locked = false;
-        galaxy.systems[0].planets[0].spin.resonance = Some([3, 2]);
-        let info = describe(&object, &galaxy, None, Now::none());
+        system.planets[0].spin.locked = false;
+        system.planets[0].spin.resonance = Some([3, 2]);
+        let info = describe_with(&object, None, Now::none(), Some(&system));
         assert!(
             info.rows()
                 .any(|(label, value)| label == "Spin-orbit resonance" && value.starts_with("3:2"))
@@ -967,42 +814,38 @@ mod tests {
 
     #[test]
     fn developer_readout_matches_facts_and_action_commands_for_each_object_kind() {
-        let galaxy = space_simulation::demo_galaxy();
-        let nav = Navigation::default();
+        let system = &space_simulation::fixtures::multiple();
+        let mut nav = Navigation::default();
+        let position = space_simulation::galaxy::cells::Sky::default()
+            .star(&system.id)
+            .unwrap()
+            .position_pc;
+        nav.charted.insert(system.id.clone(), position);
         let field = Starfield::default();
         let fleet = crate::craft::Fleet::default();
         let now = Now {
             fleet: &fleet,
             seconds: 0.0,
         };
-        let system = &galaxy.systems[0];
-        let star = objects::star_id(system, 0);
+        let star = system.id.clone();
         let mut objects = vec![
             ObjectRef::Galaxy,
-            ObjectRef::List {
-                id: system.id.clone(),
-            },
             ObjectRef::Star { id: star },
             ObjectRef::Planet {
                 id: system.planets[0].id.clone(),
             },
         ];
-        if let Some(pair) = system.barycentres_on(0).next() {
+        if let Some(pair) = system.barycentres.first() {
             objects.push(ObjectRef::Barycentre {
                 id: pair.id.clone(),
             });
         }
         let mut cache = Cache::default();
         for object in objects {
-            let exported = readout(&object, &nav, &galaxy, &field, &mut cache, now);
-            let info = describe(
-                &object,
-                &galaxy,
-                position_ly(&object, &nav, &galaxy, &field),
-                now,
-            );
+            let exported = readout(&object, &nav, &field, &mut cache, now);
+            let info = describe(&object, position_ly(&object, &nav, &field), now);
             assert_eq!(exported["title"], info.title);
-            // A list page's star is located, so its motion is known.
+            // A charted star is located, so its motion is known.
             if matches!(object, ObjectRef::Star { .. }) {
                 assert_eq!(exported["velocity_kms"].as_array().unwrap().len(), 3);
                 assert!(info.rows().any(|(label, _)| label == "Galactic velocity"));
@@ -1026,10 +869,7 @@ mod tests {
                 .iter()
                 .filter(|button| button["group"] == "navigation")
                 .collect();
-            for (button, action) in buttons
-                .iter()
-                .zip(actions(&object, &nav, &galaxy, &field, now))
-            {
+            for (button, action) in buttons.iter().zip(actions(&object, &nav, &field, now)) {
                 assert_eq!(button["label"], action.label);
                 assert_eq!(button["current"], action.current);
                 assert_eq!(button["available"], true);
@@ -1038,16 +878,12 @@ mod tests {
                         .unwrap();
                 assert_eq!(parsed, action.command);
             }
-            assert_eq!(
-                buttons.len(),
-                actions(&object, &nav, &galaxy, &field, now).len()
-            );
+            assert_eq!(buttons.len(), actions(&object, &nav, &field, now).len());
         }
     }
 
     #[test]
-    fn list_buttons_emit_only_the_star_action_and_cached_facts_invalidate() {
-        let mut galaxy = space_simulation::demo_galaxy();
+    fn unreachable_actions_are_omitted() {
         let nav = Navigation::default();
         let field = Starfield::default();
         let fleet = crate::craft::Fleet::default();
@@ -1055,75 +891,20 @@ mod tests {
             fleet: &fleet,
             seconds: 0.0,
         };
-        let inspection = ObjectRef::List {
-            id: galaxy.systems[0].id.clone(),
-        };
         let mut cache = Cache::default();
-        let exported = readout(&inspection, &nav, &galaxy, &field, &mut cache, now);
-        let systems: Vec<_> = exported["actions"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|button| button["group"] == "systems")
-            .collect();
-        assert_eq!(systems.len(), galaxy.systems[0].pages().len());
-        for button in systems {
-            let commands: Vec<UiCommand> =
-                serde_json::from_value(button["commands"].clone()).unwrap();
-            assert!(matches!(commands[0], UiCommand::PickStar { .. }));
-            assert_eq!(commands.len(), 1);
-        }
-        galaxy.systems[0].name = "Updated list".into();
-        assert_eq!(
-            readout(&inspection, &nav, &galaxy, &field, &mut cache, now,)["title"],
-            exported["title"]
-        );
-        cache.invalidate();
-        assert_eq!(
-            readout(&inspection, &nav, &galaxy, &field, &mut cache, now,)["title"],
-            "Updated list"
-        );
-    }
-
-    #[test]
-    fn task_links_are_urls_and_unreachable_actions_are_omitted() {
-        let mut galaxy = space_simulation::demo_galaxy();
-        let nav = Navigation::default();
-        let field = Starfield::default();
-        let fleet = crate::craft::Fleet::default();
-        let now = Now {
-            fleet: &fleet,
-            seconds: 0.0,
-        };
-        let planet = galaxy.systems[0]
-            .planets
-            .iter_mut()
-            .find(|planet| planet.task.is_some())
-            .unwrap();
-        planet.task.as_mut().unwrap().url = Some("https://example.com/task".into());
-        let inspection = ObjectRef::Planet {
-            id: planet.id.clone(),
-        };
-        let mut cache = Cache::default();
-        let exported = readout(&inspection, &nav, &galaxy, &field, &mut cache, now);
-        let link = &exported["actions"][0];
-        assert_eq!(link["kind"], "link");
-        assert_eq!(link["url"], "https://example.com/task");
-        assert_eq!(link["commands"], serde_json::json!([]));
         let unreachable = inspection_for_unreachable();
-        let exported = readout(&unreachable, &nav, &galaxy, &field, &mut cache, now);
+        let exported = readout(&unreachable, &nav, &field, &mut cache, now);
         assert_eq!(exported["actions"], serde_json::json!([]));
     }
 
     #[test]
     fn inspection_uses_the_loaded_revision_and_refreshes_without_a_worker_status_change() {
-        let galaxy = space_simulation::demo_galaxy();
-        let mut active = galaxy.systems[0].clone();
+        let mut active = space_simulation::fixtures::single();
         let id = active.planets[0].id.clone();
         let object = ObjectRef::Planet { id };
         active.planets[0].designation = "Loaded revision".into();
         let mut cache = Cache::default();
-        let first = cache.get(&object, &galaxy, None, Now::none(), Some(&active));
+        let first = cache.get(&object, None, Now::none(), Some(&active));
         assert_eq!(first.title, "Loaded revision");
         assert!(first.fields.iter().any(|f| f.id == "result.status"));
         active.planets[0].designation = "Next revision".into();
@@ -1133,7 +914,7 @@ mod tests {
             .unwrap()
             .revision
             .model = "next model".into();
-        let next = cache.get(&object, &galaxy, None, Now::none(), Some(&active));
+        let next = cache.get(&object, None, Now::none(), Some(&active));
         assert_eq!(next.title, "Next revision");
         assert!(
             next.fields

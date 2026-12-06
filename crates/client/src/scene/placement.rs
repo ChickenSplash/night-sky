@@ -1,11 +1,11 @@
 //! Places the 3D camera each frame from `Navigation` and the rig's flight.
 use super::{
     camera::{CameraPose, CameraRig, SpaceCamera},
-    frames::{page_frame, page_origin_ly},
+    frames::{system_frame, system_origin_ly},
 };
 use crate::navigation::flight::{Flight, Pose, STAR_JUMP_SECONDS};
 use crate::navigation::presentation::PresentationMode;
-use crate::{Clock, Navigation, Universe};
+use crate::{Clock, Navigation};
 use bevy::{
     math::{DQuat, DVec3},
     prelude::*,
@@ -24,7 +24,6 @@ const PRECISE_SCALE_PC: f64 = 20.0 * LY_METRES / PC_METRES;
 #[allow(clippy::too_many_arguments)]
 pub fn place_camera(
     time: Res<Time>,
-    universe: Res<Universe>,
     field: Res<crate::stars::stream::Starfield>,
     mut metrics: ResMut<crate::stars::stream::StreamMetrics>,
     clock: Res<Clock>,
@@ -53,39 +52,30 @@ pub fn place_camera(
         && let Some(live) = fleet.get(id)
         && !live.star().is_empty()
     {
-        let old_basis = nav
-            .system(&universe.0)
-            .map_or(DQuat::IDENTITY, |s| page_frame(s, nav.page));
-        let same = nav
-            .system(&universe.0)
-            .is_some_and(|s| crate::navigation::objects::star_id(s, nav.page) == live.star());
+        let old_basis = nav.system().map_or(DQuat::IDENTITY, system_frame);
+        let same = nav.system().is_some_and(|s| s.id.clone() == live.star());
         if !same {
             nav.rotation =
                 ((live.basis().inverse() * old_basis).as_quat() * nav.rotation).normalize();
-            nav.visit = Some(crate::Visit::Generated(Box::new(
-                live.field.system().clone(),
-            )));
-            nav.page = live.field.page();
+            nav.visit = Some(Box::new(live.field.system().clone()));
             nav.arrived = true;
         }
     }
-    nav.fit_preset(&universe.0);
+    nav.fit_preset();
     if nav.fly || nav.following || nav.presentation_mode != PresentationMode::Simulation {
         nav.eye = None;
     }
     let fly = std::mem::take(&mut nav.fly);
-    let system = nav.system(&universe.0);
-    // The constellation uses one page's frame for the whole list; page selection
-    // does not move the camera. Other views use the selected page's plane. In
-    // open space the camera is relative to home, in galactic axes.
-    let frame_page = system.map_or(0, |system| nav.frame_page(system));
-    let frame_tilt = system.map_or(DQuat::IDENTITY, |system| page_frame(system, frame_page));
+    let system = nav.system();
+    // Views use the system's plane. In open space the camera is relative to
+    // home, in galactic axes.
+    let frame_tilt = system.map_or(DQuat::IDENTITY, system_frame);
     let frame = system.map_or_else(
         || {
             super::location::galactic_frame_ly(&nav, &fleet)
                 .unwrap_or_else(|| super::location::open_space_frame_ly(&nav, &rig))
         },
-        |system| page_origin_ly(system, frame_page),
+        system_origin_ly,
     );
     // Move with the anchor: by its motion since the last frame. Its frame
     // may move with it in galactic space; its offset is kept either way.
@@ -103,9 +93,7 @@ pub fn place_camera(
                             position: planet_position(system, planet, clock.0.seconds),
                             ..planet_state(system, planet, clock.0.seconds)
                         },
-                        None => {
-                            space_simulation::member_state(system, frame_page, id, clock.0.seconds)
-                        }
+                        None => space_simulation::member_state(system, id, clock.0.seconds),
                     };
                     (
                         DVec3::from_array(state.position),
@@ -146,7 +134,7 @@ pub fn place_camera(
     };
     let open_space = system.is_none();
     rig.carried = anchored.map(|(anchor, frame, at, _)| (anchor, frame, at));
-    let craft = crate::craft::followed(&nav, &universe.0, &fleet, clock.0.seconds);
+    let craft = crate::craft::followed(&nav, &fleet, clock.0.seconds);
     let followed = nav
         .following
         .then(|| {
@@ -155,7 +143,7 @@ pub fn place_camera(
                 .map(|(state, live)| in_camera_frame(live, state, frame, frame_tilt))
                 .or_else(|| {
                     system.and_then(|system| {
-                        let planet = system.planets.get(nav.selected_planet(&universe.0)?)?;
+                        let planet = system.planets.get(nav.selected_planet()?)?;
                         let state = planet_state(system, planet, clock.0.seconds);
                         carried_velocity = Some(frame_tilt * DVec3::from_array(state.velocity));
                         Some(DVec3::from_array(planet_position(
@@ -183,15 +171,15 @@ pub fn place_camera(
             flight.shift(offset);
         }
     }
-    let retarget = nav.following && nav.selected_planet(&universe.0) != rig.selected;
+    let retarget = nav.following && nav.selected_planet() != rig.selected;
     let star_jump = rig.shown.is_some() && frame != rig.frame_ly;
     rig.frame_ly = frame;
     rig.galactic = system.is_none();
-    rig.selected = nav.selected_planet(&universe.0);
-    // Page jumps, list jumps, task focus and preset changes all use this flight.
+    rig.selected = nav.selected_planet();
+    // Star visits, planet focus and preset changes all use this flight.
     if fly || retarget {
         rig.flight = Flight::new(shown, desired);
-        // Every jump to another star, in this list or another, keeps one rhythm
+        // Every jump to another star keeps one rhythm
         // whatever the distance travelled.
         if star_jump && let Some(flight) = &mut rig.flight {
             flight.set_duration(STAR_JUMP_SECONDS);
@@ -199,9 +187,8 @@ pub fn place_camera(
         rig.warned_stall = false;
         if let Some(flight) = &rig.flight {
             info!(
-                "Flight started: list={} page={} presentation_mode={:?} star travel={:.3} ly duration={:.3} s",
+                "Flight started: system={} presentation_mode={:?} star travel={:.3} ly duration={:.3} s",
                 system.map_or("galaxy", |s| s.id.as_str()),
-                nav.page + 1,
                 nav.presentation_mode,
                 frame_shift_ly,
                 flight.duration_seconds(),
@@ -210,10 +197,9 @@ pub fn place_camera(
     }
     if rig.flight.is_some() && time.delta_secs_f64() > 0.12 && !rig.warned_stall {
         warn!(
-            "Flight frame delayed by {:.0} ms (list={}, page={})",
+            "Flight frame delayed by {:.0} ms (system={})",
             time.delta_secs_f64() * 1000.0,
             system.map_or("galaxy", |s| s.id.as_str()),
-            nav.page + 1,
         );
         rig.warned_stall = true;
     }
@@ -230,9 +216,8 @@ pub fn place_camera(
     };
     if rig.flight.as_ref().is_some_and(Flight::finished) {
         info!(
-            "Flight landed: list={} page={} presentation_mode={:?}",
+            "Flight landed: system={} presentation_mode={:?}",
             system.map_or("galaxy", |s| s.id.as_str()),
-            nav.page + 1,
             nav.presentation_mode
         );
         rig.flight = None;
@@ -249,7 +234,6 @@ pub fn place_camera(
         nav.galactic_origin_ly = frame;
     }
     rig.shown = Some(shown);
-    pose.page = frame_page;
     pose.carried_velocity = carried_velocity.filter(|_| rig.flight.is_none());
 
     let rotation = shown.rotation;

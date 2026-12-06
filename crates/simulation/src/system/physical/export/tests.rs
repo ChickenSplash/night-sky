@@ -6,7 +6,10 @@ use space_shared::ResultProvenance;
 fn every_export_projects_one_validated_result() {
     let mut compared = 0;
     for seed in 0..8 {
-        let bodies = crate::bodies(&format!("initial-result-export:{seed}"));
+        let bodies = crate::galactic_bodies(
+            &format!("initial-result-export:{seed}"),
+            crate::galaxy::Component::ThinDisc,
+        );
         for hosted in bodies.planets {
             let expected = hosted.body.initial_result.clone();
             let budget = hosted.body.budget;
@@ -26,7 +29,7 @@ fn every_export_projects_one_validated_result() {
             }
             assert_eq!(expected.provenance, ResultProvenance::Fallback);
             assert_eq!(expected.record.fallback_reason, None);
-            let planet = export_planet(hosted, 7, "Test designation".into(), None);
+            let planet = export_planet(hosted, "Test designation".into());
             assert_eq!(planet.initial_result.as_ref(), Some(&expected));
             assert_eq!(planet.physical.as_ref(), Some(candidate));
             assert_eq!(planet.radius_km, candidate.reference_radius_m / 1000.0);

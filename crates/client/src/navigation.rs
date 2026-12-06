@@ -7,17 +7,8 @@ pub mod presentation;
 
 use crate::{render, scene};
 use bevy::{math::DVec3, prelude::*};
-use space_shared::{Galaxy, StarSystem};
+use space_shared::StarSystem;
 use space_simulation::LY_METRES;
-
-/// The star system the camera is at. List pages and generated systems are
-/// both galactic stars; a list page adds its tasks.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Visit {
-    /// A list, by index into `Universe`, at `Navigation::page`.
-    List(usize),
-    Generated(Box<StarSystem>),
-}
 
 /// The one clicked object. A second click activates it: a star is visited, a
 /// planet followed. A loaded system's star or barycentre marker selects
@@ -25,7 +16,6 @@ pub enum Visit {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Selection {
     Galaxy,
-    List(String),
     /// Any star in the galaxy, by stable ID.
     Star(galaxy_nav::PickedStar),
     /// Stable planet ID, even when its parent system is not visited.
@@ -44,7 +34,6 @@ impl Selection {
     pub fn object(&self) -> objects::ObjectRef {
         match self {
             Self::Galaxy => objects::ObjectRef::Galaxy,
-            Self::List(id) => objects::ObjectRef::List { id: id.clone() },
             Self::Star(star) => objects::ObjectRef::Star {
                 id: star.id.clone(),
             },
@@ -66,17 +55,16 @@ pub enum Anchor {
 
 #[derive(Resource)]
 pub struct Navigation {
-    pub page: u32,
     pub presentation_mode: presentation::PresentationMode,
     pub viewport: Option<bevy::camera::Viewport>,
-    /// The system the camera is anchored to: the one it is at, is flying to,
-    /// or whose list is shown as a constellation. `None` in open space, where
-    /// the camera is relative to home. See `location` for where it actually is.
-    pub visit: Option<Visit>,
+    /// The system the camera is anchored to: the one it is at or is flying
+    /// to. `None` in open space, where the camera is relative to home. See
+    /// `location` for where it actually is.
+    pub visit: Option<Box<StarSystem>>,
     /// Whether the camera is at the visited star, by physical distance. Set
     /// each frame by `scene::locate`.
     pub arrived: bool,
-    /// Set by clicks, C or page controls. Selecting never moves the camera;
+    /// Set by clicks or C. Selecting never moves the camera;
     /// visiting a star or following a planet does.
     pub selection: Option<Selection>,
     /// The body the camera is physically at, unrelated to selection or
@@ -90,7 +78,7 @@ pub struct Navigation {
     /// looking ends it, not the camera's motion with its `anchor`.
     pub following: bool,
     pub target: DVec3,
-    /// Authoritative free-flight eye in the current page's local frame.
+    /// Authoritative free-flight eye in the visited system's local frame.
     /// Avoids cancelling a distant target against the camera range.
     pub eye: Option<DVec3>,
     /// In open space, what `target` and `eye` are relative to, in light
@@ -133,7 +121,6 @@ pub struct Navigation {
     /// positions in parsecs from the galactic centre: visitable without
     /// being streamed (`galaxy_nav::route`).
     pub charted: std::collections::HashMap<String, [f64; 3]>,
-    pub notice: String,
     /// Animate the camera to the new target instead of cutting to it.
     pub fly: bool,
 }
@@ -141,7 +128,6 @@ pub struct Navigation {
 impl Default for Navigation {
     fn default() -> Self {
         Self {
-            page: 0,
             presentation_mode: presentation::PresentationMode::Simulation,
             viewport: None,
             visit: None,
@@ -170,7 +156,6 @@ impl Default for Navigation {
             compression: 0.5,
             wireframe: false,
             charted: std::collections::HashMap::new(),
-            notice: "Connecting to local API…".into(),
             fly: false,
         }
     }
@@ -232,11 +217,8 @@ impl Navigation {
         (f64::from(self.fov_deg).to_radians() / 2.0).tan()
     }
 
-    pub fn system<'a>(&'a self, lists: &'a Galaxy) -> Option<&'a StarSystem> {
-        match self.visit.as_ref()? {
-            Visit::List(index) => lists.systems.get(*index),
-            Visit::Generated(system) => Some(system),
-        }
+    pub fn system(&self) -> Option<&StarSystem> {
+        self.visit.as_deref()
     }
 
     pub fn selected_star(&self) -> Option<&galaxy_nav::PickedStar> {
@@ -246,10 +228,10 @@ impl Navigation {
         }
     }
 
-    pub fn selected_planet(&self, galaxy: &Galaxy) -> Option<usize> {
+    pub fn selected_planet(&self) -> Option<usize> {
         match &self.selection {
             Some(Selection::Planet(id)) => self
-                .system(galaxy)?
+                .system()?
                 .planets
                 .iter()
                 .position(|planet| planet.id == *id),
@@ -279,34 +261,21 @@ impl Navigation {
         self.selection = selection;
     }
 
-    /// The system the camera is physically at, on `page`. `None` in open space,
-    /// in constellation view and while a flight is still on its way in.
-    pub fn location<'a>(&'a self, lists: &'a Galaxy) -> Option<&'a StarSystem> {
-        self.system(lists).filter(|_| self.arrived)
+    /// The system the camera is physically at. `None` in open space and while
+    /// a flight is still on its way in.
+    pub fn location(&self) -> Option<&StarSystem> {
+        self.system().filter(|_| self.arrived)
     }
 
-    /// The open list: the visited star's list, whether the camera is at it,
-    /// flying to it or showing its constellation. It closes in open space.
-    pub fn list(&self) -> Option<usize> {
-        match self.visit {
-            Some(Visit::List(index)) => Some(index),
-            _ => None,
-        }
+    /// Fly to a system, framing its planets in simulation mode.
+    pub fn arrive(&mut self, system: StarSystem) {
+        self.visit = Some(Box::new(system));
+        self.frame();
     }
 
-    /// Fly to a page's star, framing its planets in simulation mode.
-    pub fn arrive(&mut self, visit: Visit, page: u32, lists: &Galaxy) {
-        self.visit = Some(visit);
-        self.page = page;
-        self.frame(lists);
-    }
-
-    /// Frame the current page's planets in simulation mode.
-    pub fn frame(&mut self, lists: &Galaxy) {
-        let Some(distance) = self
-            .system(lists)
-            .map(|system| presentation::fit_distance(system, self.page))
-        else {
+    /// Frame the visited system's planets in simulation mode.
+    pub fn frame(&mut self) {
+        let Some(distance) = self.system().map(presentation::fit_distance) else {
             return;
         };
         self.fly = true;
@@ -318,47 +287,5 @@ impl Navigation {
         self.eye = None;
         self.distance = distance;
         self.move_speed = (distance * 0.35).clamp(scene::MIN_SPEED, scene::MAX_SPEED);
-    }
-
-    /// A list opens as a constellation regardless of the previous view.
-    pub fn select_list(&mut self, index: usize, lists: &Galaxy) {
-        let Some(system) = lists.systems.get(index) else {
-            return;
-        };
-        let first_page = system.first_page();
-        let star = galaxy_nav::page_pick(system, first_page);
-        self.arrive(Visit::List(index), first_page, lists);
-        self.preset(presentation::PresentationMode::Constellation, lists);
-        self.selection = star.map(Selection::Star);
-    }
-}
-
-/// A visit follows its star into a new snapshot: its list may move, a list may
-/// gain a page on the visited star, or the list may go and leave the star bare.
-/// Planet IDs name their star, so the selected planet survives each change.
-pub fn follow_visited_star(nav: &mut Navigation, old: &Galaxy, new: &Galaxy) {
-    let Some(system) = nav.system(old) else {
-        return;
-    };
-    let Some(star) = system.page_star(nav.page).cloned() else {
-        return;
-    };
-    let planet = nav
-        .selected_planet(old)
-        .and_then(|i| system.planets.get(i))
-        .map(|p| p.id.clone());
-    if let Some((list, page)) = galaxy_nav::mapped(new, &star.id) {
-        nav.visit = Some(Visit::List(list));
-        nav.page = page;
-    } else if nav.list().is_some() {
-        nav.visit = galaxy_nav::generated(&star.id, DVec3::from_array(star.position_ly))
-            .map(|system| Visit::Generated(Box::new(system)));
-        nav.page = 0;
-    }
-    if let Some(id) = planet {
-        nav.selection = Some(Selection::Planet(id));
-    }
-    if nav.selected_planet(new).is_none() {
-        nav.following = false;
     }
 }

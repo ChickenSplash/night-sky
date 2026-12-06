@@ -3,7 +3,7 @@
 //! fixed steps each frame, and blends between steps for drawing.
 use crate::{Clock, Navigation, navigation::objects};
 use bevy::prelude::*;
-use space_shared::{Galaxy, StarSystem};
+use space_shared::StarSystem;
 use space_simulation::search::{SearchResult, live::LiveObject};
 use space_simulation::{
     EARTH_SOLAR, SUN_GM, SUN_RADIUS_METRES, State,
@@ -159,7 +159,7 @@ impl Live {
         (state, reference)
     }
 
-    /// The page star the craft's frame is measured from.
+    /// The star the craft's frame is measured from.
     pub fn star(&self) -> &str {
         self.craft.frame.star()
     }
@@ -231,7 +231,6 @@ impl Fleet {
     pub fn spawn(
         &mut self,
         system: StarSystem,
-        page: u32,
         body: &str,
         altitude: f64,
         launch: Launch,
@@ -239,33 +238,33 @@ impl Fleet {
     ) -> Result<String, String> {
         let tick = tick_at(seconds);
         let seconds = tick_seconds(tick);
-        let star = objects::star_id(&system, page);
-        let mass = body_mass(&system, page, body).ok_or_else(|| format!("No body `{body}`"))?;
+        let star = system.id.clone();
+        let mass = body_mass(&system, body).ok_or_else(|| format!("No body `{body}`"))?;
         if let Some(planet) = system.planets.iter().find(|p| p.id == body) {
             space_simulation::system::physical::validate(planet).map_err(str::to_owned)?;
         }
         let origin_pc =
-            space_simulation::craft::voyage::frame_origin_pc(self.charts.sky(), &system, page);
-        let field = Field::new(system, page);
+            space_simulation::craft::voyage::frame_origin_pc(self.charts.sky(), &system);
+        let field = Field::new(system);
         let system = field.system();
         let (here, parent, radius) = match system.planets.iter().find(|p| p.id == body) {
             Some(planet) => (
                 space_simulation::planet_state(system, planet, seconds),
                 Some(space_simulation::member_state(
                     system,
-                    page,
                     &planet.host,
                     seconds,
                 )),
                 planet.radius_km * 1_000.0,
             ),
             None => (
-                space_simulation::member_state(system, page, body, seconds),
+                space_simulation::member_state(system, body, seconds),
                 system
-                    .pair_of(page, body)
-                    .map(|pair| space_simulation::member_state(system, page, &pair.id, seconds)),
+                    .pair_of(body)
+                    .map(|pair| space_simulation::member_state(system, &pair.id, seconds)),
                 system
-                    .stars_on(page)
+                    .stars
+                    .iter()
                     .find(|star| star.id == body)
                     .map_or(0.0, |star| star.radius_solar * SUN_RADIUS_METRES),
             ),
@@ -369,50 +368,43 @@ fn orbit_axes(body: State, parent: Option<State>) -> ([f64; 3], [f64; 3]) {
 }
 
 /// A star's, barycentre's or planet's mass in solar masses.
-fn body_mass(system: &StarSystem, page: u32, id: &str) -> Option<f64> {
+fn body_mass(system: &StarSystem, id: &str) -> Option<f64> {
     if let Some(planet) = system.planets.iter().find(|p| p.id == id) {
         return Some(planet.mass_earth * EARTH_SOLAR);
     }
-    let member = system.stars_on(page).any(|s| s.id == id) || system.barycentre(id).is_some();
-    member.then(|| system.member_mass(page, id))
+    let member = system.stars.iter().any(|s| s.id == id) || system.barycentre(id).is_some();
+    member.then(|| system.member_mass(id))
 }
 
 /// The system holding a body, and the body itself: a planet, a star or
 /// barycentre (`key#B`, `key#AB`), or a system by its key, meaning its star
 /// or outermost barycentre. Its star must be loaded, visited or charted.
 pub fn locate_body(
-    galaxy: &Galaxy,
     nav: &Navigation,
     field: &crate::stars::stream::Starfield,
     id: &str,
-) -> Result<(StarSystem, u32, String), String> {
+) -> Result<(StarSystem, String), String> {
     let key = space_simulation::star::multiple::system_key(id);
-    if !crate::navigation::galaxy_nav::reachable(nav, galaxy, field, key) {
+    if !crate::navigation::galaxy_nav::reachable(nav, field, key) {
         return Err(format!(
             "`{id}` is not in a loaded, visited or charted system"
         ));
     }
-    let (system, page) = match &nav.visit {
-        Some(crate::Visit::Generated(system)) if system.id == key => ((**system).clone(), 0),
-        _ => objects::known_system(galaxy, key)
-            .map(|(system, page)| (system.clone(), page))
-            .or_else(|| {
-                let picked =
-                    crate::navigation::galaxy_nav::selectable_star(nav, galaxy, field, key)?;
-                crate::navigation::galaxy_nav::generated(key, picked.position_ly)
-                    .map(|system| (system, 0))
-            })
+    let system = match nav.system() {
+        Some(system) if system.id == key => system.clone(),
+        _ => crate::navigation::galaxy_nav::selectable_star(nav, field, key)
+            .and_then(|picked| crate::navigation::galaxy_nav::generated(key, picked.position_ly))
             .ok_or_else(|| format!("No system for `{id}`"))?,
     };
     let body = if id == key {
-        system.root(page).unwrap_or(key).to_owned()
+        system.root().unwrap_or(key).to_owned()
     } else {
         id.to_owned()
     };
-    if body_mass(&system, page, &body).is_none() {
+    if body_mass(&system, &body).is_none() {
         return Err(format!("`{id}` is not a star, barycentre or planet"));
     }
-    Ok((system, page, body))
+    Ok((system, body))
 }
 
 /// Steps every craft up to the clock, at most `MAX_STEPS_PER_FRAME` steps
@@ -421,7 +413,6 @@ pub fn locate_body(
 pub fn step(
     mut clock: ResMut<Clock>,
     mut fleet: ResMut<Fleet>,
-    galaxy: Res<crate::Universe>,
     metrics: Option<ResMut<crate::stars::stream::StreamMetrics>>,
 ) {
     use bevy::platform::time::Instant;
@@ -429,16 +420,16 @@ pub fn step(
     let mut timing = crate::stars::stream::CraftFrame::default();
     let until = clock.0.seconds;
     let discovery_start = Instant::now();
-    fleet.charts.poll(&galaxy.0);
+    fleet.charts.poll();
     timing.discovery_ms += discovery_start.elapsed().as_secs_f64() * 1000.0;
     let stepping_start = Instant::now();
-    timing.steps = fleet.catch_up(&galaxy.0, until, &mut timing.discovery_ms);
+    timing.steps = fleet.catch_up(until, &mut timing.discovery_ms);
     timing.stepping_ms += stepping_start.elapsed().as_secs_f64() * 1000.0;
     let Fleet { craft, charts, .. } = &mut *fleet;
     let mut reached = f64::INFINITY;
     for live in craft.iter() {
         reached = reached.min(live.craft.seconds());
-        charts.prefetch(&live.voyage, &galaxy.0);
+        charts.prefetch(&live.voyage);
     }
     charts.dispatch();
     fleet.held = reached < until;
@@ -468,7 +459,7 @@ impl Fleet {
     /// A craft waiting for system data stops them all, so no craft reads
     /// another that loading has left behind. Returns the steps taken;
     /// `discovery_ms` gains the time spent asking for data.
-    pub fn catch_up(&mut self, galaxy: &Galaxy, until: f64, discovery_ms: &mut f64) -> usize {
+    pub fn catch_up(&mut self, until: f64, discovery_ms: &mut f64) -> usize {
         let mut steps = 0;
         let mut rounds = 0;
         for live in &mut self.craft {
@@ -488,7 +479,7 @@ impl Fleet {
             let Fleet { craft, charts, .. } = self;
             for live in craft.iter_mut().filter(|live| live.craft.tick == tick) {
                 live.traffic.clone_from(&sightings);
-                if !live.step_once(charts, galaxy, discovery_ms) {
+                if !live.step_once(charts, discovery_ms) {
                     break 'rounds;
                 }
                 steps += 1;
@@ -506,7 +497,6 @@ impl Live {
     pub fn catch_up(
         &mut self,
         charts: &mut travel::Charts,
-        galaxy: &Galaxy,
         until: f64,
         discovery_ms: &mut f64,
     ) -> usize {
@@ -514,7 +504,7 @@ impl Live {
         self.waiting = None;
         while self.craft.seconds() < until
             && steps < MAX_STEPS_PER_FRAME
-            && self.step_once(charts, galaxy, discovery_ms)
+            && self.step_once(charts, discovery_ms)
         {
             steps += 1;
         }
@@ -523,12 +513,7 @@ impl Live {
 
     /// One step, asking for any system data it needs. Returns false, with
     /// `waiting` set, when the data is still being worked out.
-    fn step_once(
-        &mut self,
-        charts: &mut travel::Charts,
-        galaxy: &Galaxy,
-        discovery_ms: &mut f64,
-    ) -> bool {
+    fn step_once(&mut self, charts: &mut travel::Charts, discovery_ms: &mut f64) -> bool {
         use bevy::platform::time::Instant;
         let before = self.sighting();
         loop {
@@ -546,7 +531,7 @@ impl Live {
                 }
                 Err(wait) => {
                     let start = Instant::now();
-                    let known = charts.offer(&wait, galaxy);
+                    let known = charts.offer(&wait);
                     *discovery_ms += start.elapsed().as_secs_f64() * 1000.0;
                     if !known {
                         self.waiting = Some(wait);
@@ -716,20 +701,20 @@ pub fn upcoming(live: &Live, p: &Prediction, seconds: f64) -> Vec<Upcoming> {
 
 /// A body's name: a planet's designation, or a star's or pair's with its
 /// letters.
-pub fn body_label(live: &Live, galaxy: &Galaxy, id: &str) -> String {
+pub fn body_label(live: &Live, id: &str) -> String {
     let system = live.field.system();
     if let Some(planet) = system.planets.iter().find(|p| p.id == id) {
         return planet.designation.clone();
     }
     let key = space_simulation::star::multiple::system_key(id);
     objects::member_label(
-        &crate::navigation::galaxy_nav::label(galaxy, key),
+        &space_simulation::galaxy::cells::catalogue_name(key),
         space_simulation::star::multiple::member_letters(id),
     )
 }
 
 /// Every craft as search sees it, at `seconds`.
-pub fn live_objects(fleet: &Fleet, galaxy: &Galaxy, seconds: f64) -> Vec<LiveObject> {
+pub fn live_objects(fleet: &Fleet, seconds: f64) -> Vec<LiveObject> {
     fleet
         .craft
         .iter()
@@ -752,7 +737,7 @@ pub fn live_objects(fleet: &Fleet, galaxy: &Galaxy, seconds: f64) -> Vec<LiveObj
                     kind: live.craft.kind.name().into(),
                     name: live.craft.name.clone(),
                     class: live.craft.kind.label().into(),
-                    system: crate::navigation::galaxy_nav::label(galaxy, &key),
+                    system: space_simulation::galaxy::cells::catalogue_name(&key),
                     distance_ly: 0.0,
                     position_pc: live.position_pc(seconds),
                     physical_basis: None,
@@ -775,7 +760,7 @@ pub fn relative(state: State, to: State) -> State {
 }
 
 /// Whether the camera follows a craft this frame, and where it is.
-pub fn followed(nav: &Navigation, _galaxy: &Galaxy, fleet: &Fleet, seconds: f64) -> Option<State> {
+pub fn followed(nav: &Navigation, fleet: &Fleet, seconds: f64) -> Option<State> {
     let Some(crate::Selection::Craft(id)) = &nav.selection else {
         return None;
     };

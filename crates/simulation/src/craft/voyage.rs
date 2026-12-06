@@ -51,49 +51,34 @@ fn trim_sky(sky: &mut crate::galaxy::cells::Sky) {
     }
 }
 
-/// Rotation from a page's orbital-plane axes into galactic axes.
-pub fn page_basis(system: &space_shared::StarSystem, page: u32) -> DQuat {
-    let [inclination, node, twist] = system
-        .page_star(page)
-        .map_or([0.0; 3], |star| crate::plane_tilt(&star.id));
+/// Rotation from a system's orbital-plane axes into galactic axes.
+pub fn system_basis(system: &space_shared::StarSystem) -> DQuat {
+    let [inclination, node, twist] = crate::system_tilt(system);
     DQuat::from_rotation_y(node)
         * DQuat::from_rotation_x(inclination)
         * DQuat::from_rotation_y(twist)
 }
 
-/// The ID a page's frame is named by: its assigned cell star, else the
-/// list's legacy key.
-pub fn page_star_id(system: &space_shared::StarSystem, page: u32) -> String {
-    system
-        .page_star(page)
-        .map_or_else(|| crate::star_id(&system.id, page), |star| star.id.clone())
-}
-
-/// Where a page's frame is anchored, in parsecs from the galactic centre,
-/// from seeds and the system alone. A cell star's page sits at the star's
-/// seeded position, the same one arrival uses, so a craft placed in a system
-/// and one flying into it agree to the metre. A legacy page with no cell
-/// star sits where its list puts it.
+/// Where a system's frame is anchored, in parsecs from the galactic centre,
+/// from seeds: the star's seeded position, the same one arrival uses, so a
+/// craft placed in a system and one flying into it agree to the metre. A
+/// hand-built system with no cell star sits where its record puts it.
 pub fn frame_origin_pc(
     sky: &mut crate::galaxy::cells::Sky,
     system: &space_shared::StarSystem,
-    page: u32,
 ) -> [f64; 3] {
-    let origin = system
-        .page_star(page)
-        .and_then(|star| sky.star(&star.id))
-        .map_or_else(|| listed_origin_pc(system, page), |star| star.position_pc);
+    let origin = sky
+        .star(&system.id.clone())
+        .map_or_else(|| listed_origin_pc(system), |star| star.position_pc);
     trim_sky(sky);
     origin
 }
 
-/// A page's position as its list gives it, in parsecs from the galactic
-/// centre: for legacy pages, which seeds cannot place.
-pub fn listed_origin_pc(system: &space_shared::StarSystem, page: u32) -> [f64; 3] {
+/// A system's position as its record gives it, in parsecs from the galactic
+/// centre.
+pub fn listed_origin_pc(system: &space_shared::StarSystem) -> [f64; 3] {
     let home = crate::galaxy::GalaxyModel::milky_way().home_pc;
-    let ly = system
-        .page_star(page)
-        .map_or(system.position_ly, |star| star.position_ly);
+    let ly = system.position_ly;
     std::array::from_fn(|i| home[i] + ly[i] * LY_METRES / PC_METRES)
 }
 
@@ -117,7 +102,7 @@ impl Arrival {
 
 /// A system's entry range, in metres.
 pub fn range_m(field: &Field) -> f64 {
-    crate::galaxy::neighbourhood::range_m(crate::system_extent_au(field.system(), field.page()))
+    crate::galaxy::neighbourhood::range_m(crate::system_extent_au(field.system()))
 }
 
 /// Threads a lookup may use.
@@ -151,14 +136,9 @@ pub fn seeded_arrival(candidate: &Candidate, system: Option<space_shared::StarSy
             planets: Vec::new(),
             stars: Vec::new(),
             barycentres: Vec::new(),
-            page_stars: vec![space_shared::PageStar {
-                page: 0,
-                id: candidate.id.clone(),
-                position_ly,
-            }],
         }
     });
-    Arrival::new(Field::new(system, 0), candidate.position_pc)
+    Arrival::new(Field::new(system), candidate.position_pc)
 }
 
 /// System data to work out for a wait, as sent to a background worker.
@@ -219,7 +199,7 @@ impl Request {
 pub enum Wait {
     Region(Region),
     System(Candidate),
-    /// Where a system is, by its page star's ID: a route's destination.
+    /// Where a system is, by its star's ID: a route's destination.
     Star(String),
 }
 
@@ -574,7 +554,7 @@ impl Voyage {
         if self.in_galaxy() {
             DQuat::IDENTITY
         } else {
-            page_basis(self.field.system(), self.field.page())
+            system_basis(self.field.system())
         }
     }
 
@@ -632,11 +612,11 @@ impl Voyage {
 
     /// From another system's frame into this one.
     fn rebase_from_system(&self, arrival: &Arrival) -> Rebase {
-        let (system, page) = (arrival.field.system(), arrival.field.page());
+        let system = arrival.field.system();
         let frame = Frame::System {
-            star: page_star_id(system, page),
+            star: system.id.clone(),
         };
-        self.rebase_from(&frame, arrival.origin_pc, page_basis(system, page))
+        self.rebase_from(&frame, arrival.origin_pc, system_basis(system))
     }
 
     /// From another frame into this one. The same frame gives no change.
@@ -672,9 +652,9 @@ impl Voyage {
             && let Some(arrival) = self.arrival(atlas, position)?
         {
             let frame = Frame::System {
-                star: page_star_id(arrival.field.system(), arrival.field.page()),
+                star: arrival.field.system().id.clone(),
             };
-            let basis = page_basis(arrival.field.system(), arrival.field.page());
+            let basis = system_basis(arrival.field.system());
             return Ok(Some(self.rebase(
                 frame,
                 arrival.origin_pc,
@@ -729,9 +709,7 @@ impl Voyage {
         let ships = self.ships();
         let remote = destination
             .filter(|arrival| {
-                self.in_galaxy()
-                    || page_star_id(arrival.field.system(), arrival.field.page())
-                        != self.craft.frame.star()
+                self.in_galaxy() || arrival.field.system().id.clone() != self.craft.frame.star()
             })
             .map(|arrival| Remote {
                 field: &arrival.field,

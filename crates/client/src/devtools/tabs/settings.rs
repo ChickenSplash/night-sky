@@ -29,7 +29,7 @@ pub fn settings(
         nav.overlays,
         "Scene overlays",
         true,
-        "Draw everything over the scene that is not in it: the options below, and selection and hover rings, star and barycentre markers and constellation lines. Clicks still select bodies when hidden.",
+        "Draw everything over the scene that is not in it: the options below, and selection and hover rings, star and barycentre markers. Clicks still select bodies when hidden.",
     ) {
         out.push(UiCommand::SetDisplay {
             option: Display::Overlays,
@@ -51,7 +51,7 @@ pub fn settings(
                 nav.labels,
                 "Planet labels",
                 true,
-                "Show planet names over the scene, including task names where a planet has an attached task.",
+                "Show planet names over the scene.",
             ),
             (
                 Display::Markers,

@@ -4,7 +4,6 @@ mod devtools;
 mod format;
 mod input;
 mod navigation;
-mod network;
 mod render;
 mod scene;
 mod search;
@@ -15,31 +14,20 @@ mod window;
 use bevy::prelude::*;
 use bevy_egui::{EguiPlugin, EguiPrimaryContextPass};
 use big_space::prelude::*;
-use space_shared::Galaxy;
-use space_simulation::demo_galaxy;
 use space_simulation::{AU_METRES, SimulationClock};
-use std::sync::{Mutex, mpsc};
 
-use navigation::follow_visited_star;
-pub use navigation::{Anchor, FOV_DEG, MAGNITUDE, Navigation, Selection, Visit};
+pub use navigation::{Anchor, FOV_DEG, MAGNITUDE, Navigation, Selection};
 
-#[derive(Resource)]
-pub struct Universe(pub Galaxy);
 #[derive(Resource, Default)]
 pub struct Clock(pub SimulationClock);
-
-const CONNECTED: &str = "Local API connected · read-only";
-
-#[derive(Resource)]
-struct Inbox(Mutex<mpsc::Receiver<network::Update>>);
 
 fn main() {
     devtools::diagnostics::install_crash_reports();
     let smoke_test = std::env::args().any(|arg| arg == "--smoke-test");
     let mut initial_nav = Navigation::default();
     if smoke_test {
-        // Its captures start in the first list's first system.
-        initial_nav.visit = Some(Visit::List(0));
+        // Its captures start in a pinned system near home.
+        devtools::smoke::jump(&mut initial_nav, false);
         initial_nav.distance = 20.0 * AU_METRES;
         initial_nav.move_speed = initial_nav.distance * 0.35;
     }
@@ -85,9 +73,6 @@ fn main() {
         auto_create_primary_context: false,
         ..default()
     })
-    .insert_resource(Universe(demo_galaxy()))
-    // After the logger, so the poller's first messages are recorded.
-    .insert_resource(Inbox(Mutex::new(network::start())))
     .init_resource::<Clock>()
     .init_resource::<craft::Fleet>()
     .init_resource::<input::Bindings>()
@@ -109,7 +94,6 @@ fn main() {
     .add_systems(
         Update,
         (
-            receive_galaxy,
             actions::apply,
             input::read,
             input::pilot::steer,
@@ -153,23 +137,4 @@ fn tick(time: Res<Time>, mut clock: ResMut<Clock>, fleet: Res<craft::Fleet>) {
     clock.0.rate = fleet.safe_rate(requested);
     clock.0.advance(time.delta_secs_f64());
     clock.0.rate = requested;
-}
-
-fn receive_galaxy(inbox: Res<Inbox>, mut universe: ResMut<Universe>, mut nav: ResMut<Navigation>) {
-    let Ok(receiver) = inbox.0.lock() else {
-        return;
-    };
-    while let Ok(update) = receiver.try_recv() {
-        match update {
-            network::Update::Unchanged => nav.notice = CONNECTED.into(),
-            network::Update::Offline(message) => nav.notice = message,
-            network::Update::Galaxy(mut galaxy) => {
-                // Bodies are deterministic from slots, so fixtures need only slots.
-                space_simulation::shape_galaxy(&mut galaxy);
-                nav.notice = CONNECTED.into();
-                follow_visited_star(&mut nav, &universe.0, &galaxy);
-                universe.0 = galaxy;
-            }
-        }
-    }
 }

@@ -1,11 +1,7 @@
-//! Stars, drawn two ways:
-//!
-//! - Page stars (`star`) follow the census of the solar neighbourhood (RECONS,
-//!   stars within 10 pc): about three in four are red dwarfs.
-//! - Galactic stars (`galactic_star`) draw a birth mass from the Kroupa (2001)
-//!   initial mass function and an age from their galactic component, then
-//!   evolve: main sequence, giant, then white dwarf. Old components have no hot
-//!   stars left and many white dwarfs; young spiral arms have O and B stars.
+//! Stars (`galactic_star`) draw a birth mass from the Kroupa (2001) initial
+//! mass function and an age from their galactic component, then evolve: main
+//! sequence, giant, then white dwarf. Old components have no hot stars left
+//! and many white dwarfs; young spiral arms have O and B stars.
 //!
 //! - Main-sequence stars pick a temperature within their class, then the mass that
 //!   gives it, so the spectral type, mass, radius and luminosity always agree.
@@ -33,23 +29,17 @@ enum Kind {
     G,
     K,
     M,
-    Giant,
-    WhiteDwarf,
 }
 
-/// Share of stars, in per cent, and main-sequence temperature range in kelvin.
-/// O stars (about 0.00003%) are too rare for the census, but galactic stars
-/// reach them.
-const CENSUS: [(Kind, f64, f64, f64); 9] = [
-    (Kind::M, 72.0, 2_600.0, 3_700.0),
-    (Kind::K, 12.0, 3_700.0, 5_200.0),
-    (Kind::G, 7.0, 5_200.0, 6_000.0),
-    (Kind::WhiteDwarf, 5.0, 0.0, 0.0),
-    (Kind::F, 3.0, 6_000.0, 7_500.0),
-    (Kind::A, 0.6, 7_500.0, 10_000.0),
-    (Kind::Giant, 0.3, 0.0, 0.0),
-    (Kind::B, 0.1, 10_000.0, 30_000.0),
-    (Kind::O, 0.0, 30_000.0, 60_000.0),
+/// Main-sequence temperature range of each spectral class, in kelvin.
+const CLASSES: [(Kind, f64, f64); 7] = [
+    (Kind::M, 2_600.0, 3_700.0),
+    (Kind::K, 3_700.0, 5_200.0),
+    (Kind::G, 5_200.0, 6_000.0),
+    (Kind::F, 6_000.0, 7_500.0),
+    (Kind::A, 7_500.0, 10_000.0),
+    (Kind::B, 10_000.0, 30_000.0),
+    (Kind::O, 30_000.0, 60_000.0),
 ];
 
 /// Kroupa (2001) initial mass function: dN/dM ∝ M^-1.3 from the hydrogen-burning
@@ -144,9 +134,9 @@ pub fn spectral_colour(kelvin: f64) -> [u8; 3] {
 
 /// Spectral letter for a temperature.
 fn letter(kelvin: f64) -> (char, f64, f64) {
-    CENSUS
+    CLASSES
         .iter()
-        .filter(|c| c.3 > 0.0 && kelvin >= c.2)
+        .filter(|c| kelvin >= c.1)
         .map(|c| {
             let name = match c.0 {
                 Kind::O => 'O',
@@ -157,7 +147,7 @@ fn letter(kelvin: f64) -> (char, f64, f64) {
                 Kind::K => 'K',
                 _ => 'M',
             };
-            (name, c.2, c.3)
+            (name, c.1, c.2)
         })
         .max_by(|a, b| a.1.total_cmp(&b.1))
         .unwrap_or(('M', 2_600.0, 3_700.0))
@@ -202,59 +192,6 @@ pub(crate) struct Origin {
     /// Age in billions of years, when the draw already knows it.
     pub age_gyr: Option<f64>,
     pub component: Component,
-}
-
-/// A page star, in the proportions of the solar neighbourhood.
-pub(crate) fn formation(id: &str) -> Formation {
-    census(id).0
-}
-
-/// A page star, its origin, and its draws so far, to continue with its
-/// companions.
-pub(crate) fn census(id: &str) -> (Formation, Origin, Rng) {
-    let mut rng = Rng::new(&format!("{id}:star"));
-    let mut roll = rng.unit() * 100.0;
-    let &(kind, _, cool, hot) = CENSUS
-        .iter()
-        .find(|c| {
-            roll -= c.1;
-            roll < 0.0
-        })
-        .unwrap_or(&CENSUS[0]);
-    let origin = |stage, birth_mass| Origin {
-        stage,
-        birth_mass,
-        age_gyr: None,
-        component: Component::ThinDisc,
-    };
-    let (formed, origin) = match kind {
-        Kind::Giant => {
-            let mass = rng.log_range(0.9, 3.0);
-            (giant(id, &mut rng, mass), origin(Stage::Giant, mass))
-        }
-        Kind::WhiteDwarf => {
-            let progenitor = rng.log_range(1.0, 4.0);
-            (
-                white_dwarf(id, &mut rng, progenitor, None),
-                origin(Stage::WhiteDwarf, progenitor),
-            )
-        }
-        _ => {
-            // Cool stars are far more common within each class too; B stars skew
-            // towards their cooler, lighter end.
-            let kelvin = if kind == Kind::B {
-                cool * (hot / cool).powf(rng.unit().powi(2))
-            } else {
-                rng.range(cool, hot)
-            };
-            let mass = mass_for_temperature(kelvin);
-            (
-                main_sequence(id, &mut rng, kelvin, mass),
-                origin(Stage::Main, mass),
-            )
-        }
-    };
-    (formed, origin, rng)
 }
 
 /// Birth mass for a uniform draw, by inverting the initial mass function.
@@ -478,7 +415,6 @@ pub(crate) fn evolved(
     let light = surface_light(radius, kelvin);
     let star = Star {
         id: id.into(),
-        page: 0,
         spectral: format!("{} {class}", subclass(kelvin)),
         kind: kind.into(),
         mass_solar: mass,
@@ -547,7 +483,6 @@ pub(crate) fn white_dwarf_of_mass(
     let light = surface_light(radius, kelvin);
     let star = Star {
         id: id.into(),
-        page: 0,
         spectral: format!("DA{}", (50_400.0 / kelvin).round().clamp(1.0, 9.0)),
         kind: "White dwarf".into(),
         mass_solar: mass,
@@ -578,10 +513,10 @@ pub(crate) fn white_dwarf_of_mass(
 }
 
 pub(crate) fn main_sequence(id: &str, rng: &mut Rng, kelvin: f64, mass: f64) -> Formation {
-    let kind = CENSUS
+    let kind = CLASSES
         .iter()
-        .filter(|c| c.3 > 0.0 && kelvin >= c.2)
-        .max_by(|a, b| a.2.total_cmp(&b.2))
+        .filter(|c| kelvin >= c.1)
+        .max_by(|a, b| a.1.total_cmp(&b.1))
         .map_or(Kind::M, |c| c.0);
     let radius = main_sequence_radius(mass);
     let light = luminosity(mass);
@@ -608,7 +543,6 @@ pub(crate) fn main_sequence(id: &str, rng: &mut Rng, kelvin: f64, mass: f64) -> 
     };
     let star = Star {
         id: id.into(),
-        page: 0,
         spectral: format!("{} V", subclass(kelvin)),
         kind: kind_name.into(),
         mass_solar: mass,
@@ -638,12 +572,7 @@ pub(crate) fn main_sequence(id: &str, rng: &mut Rng, kelvin: f64, mass: f64) -> 
     }
 }
 
-/// The page star with this ID, on page 0.
-pub fn star(id: &str) -> Star {
-    formation(id).star
-}
-
-/// A star of this galactic component, on page 0.
+/// A star of this galactic component.
 pub fn galactic_star(id: &str, component: Component) -> Star {
     galactic_formation(id, component).star
 }
@@ -660,24 +589,11 @@ pub fn spin_angle(spin: &Spin, seconds: f64) -> f64 {
 mod tests {
     use super::*;
 
+    /// Thin-disc stars, the population most stars near home belong to.
     fn stars() -> Vec<Star> {
         (0..20_000)
-            .map(|page| star(&crate::star_id("list", page)))
+            .map(|i| galactic_star(&format!("ThinDisc:{i}"), Component::ThinDisc))
             .collect()
-    }
-
-    #[test]
-    fn census_matches_the_solar_neighbourhood() {
-        let stars = stars();
-        let share = |kind: &str| {
-            stars.iter().filter(|s| s.kind == kind).count() as f64 / stars.len() as f64 * 100.0
-        };
-        assert!((share("Red dwarf") - 72.0).abs() < 1.5);
-        assert!((share("Orange dwarf") - 12.0).abs() < 1.0);
-        assert!((share("Yellow dwarf") - 7.0).abs() < 1.0);
-        assert!((share("White dwarf") - 5.0).abs() < 1.0);
-        let giants = share("Red giant") + share("Orange giant") + share("Yellow giant");
-        assert!(giants > 0.1 && giants < 0.6, "giants {giants}%");
     }
 
     #[test]

@@ -1,7 +1,6 @@
 //! The client's atlas: the system data its craft wait for, worked out in the
 //! background and cached. It never decides a frame change, only supplies
-//! data; `Voyage` decides from the craft's own state. Charted list pages take
-//! the place of the generated systems they are assigned to.
+//! data; `Voyage` decides from the craft's own state.
 use super::loading::Transport;
 use super::*;
 use bevy::math::DVec3;
@@ -49,15 +48,15 @@ impl Atlas for Charts {
 
 impl Charts {
     /// Start a frame's cache round and collect finished background work.
-    pub fn poll(&mut self, galaxy: &Galaxy) {
+    pub fn poll(&mut self) {
         self.frames += 1;
-        self.loader.begin_round(self.frames, galaxy);
+        self.loader.begin_round(self.frames);
     }
 
     /// Start working out what a craft waits for. Returns whether it is
     /// already known, so the craft can step again at once.
-    pub fn offer(&mut self, wait: &Wait, galaxy: &Galaxy) -> bool {
-        if self.loader.request(wait, true, galaxy) {
+    pub fn offer(&mut self, wait: &Wait) -> bool {
+        if self.loader.request(wait, true) {
             return true;
         }
         if self.background {
@@ -66,13 +65,13 @@ impl Charts {
         // Explicit synchronous test harness only, never a worker-failure fallback.
         let reply =
             Request::of(wait).answer(self.sky(), space_simulation::craft::voyage::threads());
-        self.loader.cache.accept(wait, reply, galaxy);
+        self.loader.cache.accept(wait, reply);
         true
     }
 
-    pub fn prefetch(&mut self, voyage: &Voyage, galaxy: &Galaxy) {
+    pub fn prefetch(&mut self, voyage: &Voyage) {
         if self.background {
-            self.loader.prefetch(voyage, galaxy);
+            self.loader.prefetch(voyage);
         }
     }
 
@@ -137,7 +136,7 @@ impl Live {
     /// The frame's origin in light years from home, as drawing places it.
     pub fn origin_ly(&self) -> DVec3 {
         if !self.voyage.in_galaxy() {
-            return crate::scene::page_origin_ly(self.field.system(), self.field.page());
+            return crate::scene::system_origin_ly(self.field.system());
         }
         (DVec3::from_array(self.origin_pc) - DVec3::from_array(GalaxyModel::milky_way().home_pc))
             * (PC_METRES / LY_METRES)

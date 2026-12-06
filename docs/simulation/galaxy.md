@@ -131,7 +131,7 @@ its component (`crates/simulation/src/galaxy/kinematics.rs`):
 - The thin disc's age-velocity relation needs the system's age
   (`system_age_gyr`): a multiple's comes from the draw its companions use, and
   a single star whose draw never needed one gets it from its `{key}:age` seed.
-- Legacy page stars without a component move as thin-disc stars. Companions
+- A hand-built system with no cell star, as in tests, is at rest. Companions
   share their system's velocity; their orbits about the barycentre are separate.
 
 ## Cells and brightness tiers

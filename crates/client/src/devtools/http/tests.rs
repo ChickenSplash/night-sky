@@ -5,7 +5,7 @@ use crate::devtools::command_line::{Source, Typed};
 use crate::scene::{CameraPose, CameraRig};
 use crate::search::Asker;
 use crate::stars::stream::Starfield;
-use crate::{Clock, Navigation, Universe};
+use crate::{Clock, Navigation};
 
 fn hub() -> Arc<Hub> {
     Arc::new(Hub::new())
@@ -340,7 +340,6 @@ fn commands_are_forwarded_on_the_main_thread_with_a_per_frame_limit() {
             receiver: Mutex::new(receiver),
             stop: Arc::new(AtomicBool::new(false)),
         })
-        .insert_resource(Universe(space_simulation::demo_galaxy()))
         .insert_resource(Navigation::default())
         .insert_resource(Clock::default())
         .insert_resource(CameraRig::default())
@@ -395,7 +394,7 @@ fn localhost_api_reads_snapshots_validates_commands_and_rejects_browser_requests
         history: Arc::from([frame(1), frame(2)]),
     })));
     let api = Arc::new(start(server, shared, hub(), REPLY_WAIT).unwrap());
-    // Stands in for the main thread: refuses `jump missing`, runs the rest.
+    // Stands in for the main thread: refuses `visit_star missing simulation`, runs the rest.
     let done = Arc::new(AtomicBool::new(false));
     let main_thread = {
         let (api, done) = (api.clone(), done.clone());
@@ -408,8 +407,8 @@ fn localhost_api_reads_snapshots_validates_commands_and_rejects_browser_requests
                     .unwrap()
                     .recv_timeout(Duration::from_millis(10));
                 if let Ok(Job::Command(line, reply)) = job {
-                    let verdict = if line == "jump missing" {
-                        Err("Unknown list `missing`".to_owned())
+                    let verdict = if line == "visit_star missing simulation" {
+                        Err("Star `missing` is not loaded, visited or charted".to_owned())
                     } else {
                         Ok(())
                     };
@@ -476,11 +475,11 @@ fn localhost_api_reads_snapshots_validates_commands_and_rejects_browser_requests
         post(r#"{"type":"set_magnitude","magnitude":5.5}"#).status(),
         202
     );
-    let refused = post("jump missing");
+    let refused = post("visit_star missing simulation");
     assert_eq!(refused.status(), 409);
     assert_eq!(
         refused.json::<Value>().unwrap()["error"],
-        "Unknown list `missing`"
+        "Star `missing` is not loaded, visited or charted"
     );
     assert_eq!(post("not_a_command").status(), 400);
     // Out-of-range values never reach the main thread.
@@ -528,7 +527,7 @@ fn localhost_api_reads_snapshots_validates_commands_and_rejects_browser_requests
         [
             "set_debug split_multiples false",
             r#"{"type":"set_magnitude","magnitude":5.5}"#,
-            "jump missing"
+            "visit_star missing simulation"
         ]
     );
     drop(api);

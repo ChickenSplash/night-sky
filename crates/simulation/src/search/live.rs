@@ -130,7 +130,6 @@ fn object_id(result: &SearchResult) -> &str {
         ObjectRef::Star { id }
         | ObjectRef::Planet { id }
         | ObjectRef::Barycentre { id }
-        | ObjectRef::List { id }
         | ObjectRef::Craft { id } => id,
         ObjectRef::Galaxy => "",
     }

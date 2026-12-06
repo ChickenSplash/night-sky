@@ -4,7 +4,7 @@ use crate::format::number;
 use crate::navigation::objects::ObjectRef;
 use crate::{Navigation, craft::Now, stars::stream::Starfield, ui::kit};
 use bevy_egui::egui::{self, Color32};
-use space_shared::{Galaxy, Layer, LayeredPlanet};
+use space_shared::{Layer, LayeredPlanet};
 
 const THEME: kit::Theme = kit::Theme::GAME;
 pub const WINDOW: &str = "object-inspector";
@@ -19,10 +19,6 @@ pub struct Inspector {
 }
 
 impl Inspector {
-    pub fn invalidate(&mut self) {
-        self.cache.invalidate();
-    }
-
     fn reconcile(&mut self, target: Option<ObjectRef>, record: Option<LayeredPlanet>) {
         if self.target != target || self.record != record {
             self.selected = record
@@ -36,7 +32,6 @@ impl Inspector {
 
 pub struct View<'a> {
     pub nav: &'a Navigation,
-    pub galaxy: &'a Galaxy,
     pub field: &'a Starfield,
     pub now: Now<'a>,
 }
@@ -49,10 +44,9 @@ pub fn show(ctx: &egui::Context, state: &mut Inspector, view: View<'_>) {
     let info = target.as_ref().map(|object| {
         state.cache.get(
             object,
-            view.galaxy,
-            super::position_ly(object, view.nav, view.galaxy, view.field),
+            super::position_ly(object, view.nav, view.field),
             view.now,
-            view.nav.system(view.galaxy),
+            view.nav.system(),
         )
     });
     let title = info.as_ref().map(|i| i.title.clone()).unwrap_or_default();

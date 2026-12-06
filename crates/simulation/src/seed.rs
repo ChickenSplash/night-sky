@@ -41,6 +41,16 @@ pub fn plane_tilt(key: &str) -> [f64; 3] {
     [(1.0 - 2.0 * unit(0)).acos(), unit(16) * TAU, unit(32) * TAU]
 }
 
+/// A system's orbital-plane tilt: its star's, from the star's ID. A
+/// hand-built system with no cell star, as in tests, is untilted.
+pub fn system_tilt(system: &space_shared::StarSystem) -> [f64; 3] {
+    if crate::galaxy::cells::parse_cell_star(&system.id).is_some() {
+        plane_tilt(&system.id)
+    } else {
+        [0.0; 3]
+    }
+}
+
 /// SplitMix64: small, fast and identical on every platform.
 #[derive(Clone)]
 pub(crate) struct Rng(u64);
@@ -96,7 +106,6 @@ pub(crate) fn mix(mut z: u64) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::star_id;
     use std::f64::consts::PI;
 
     // Fixed values from before the module moves. Keys and random draws must not
@@ -105,23 +114,23 @@ mod tests {
     fn hashes_and_random_draws_keep_their_bits() {
         for (key, expected) in [
             ("", 0xf52a15e9a9b5e89b),
-            ("list:page-3", 0xfe13bcd5a9dada44),
+            ("seed:key-3", 0xa10125366b4805f0),
             ("g1abc.2.34", 0xedb9427b0adeaa3a),
         ] {
             assert_eq!(stable_hash(key), expected);
         }
-        let mut rng = Rng::new("list:page-3");
+        let mut rng = Rng::new("seed:key-3");
         for expected in [
-            0x3fcacede27230348,
-            0x3febe0aa0a7186e9,
-            0x3febc6d785d6e10e,
-            0x3f9846e29eabfce0,
+            0x3fcc284c1c6f4588,
+            0x3fe5acf8eb339f22,
+            0x3fedaafeb0ccd69d,
+            0x3fef0bf781bebaf2,
         ] {
             assert_eq!(rng.unit().to_bits(), expected);
         }
         assert_eq!(
-            star_position("list:page-3").map(f64::to_bits),
-            [0xc00f18a86d71f361, 0x3ff67f23cc8de2b4, 0x40222b7fe08aefb2],
+            star_position("seed:key-3").map(f64::to_bits),
+            [0xc016e67b5f1bef4a, 0x3ff559ddc1e79678, 0xc0323c779a6b50b1],
         );
     }
 
@@ -129,7 +138,7 @@ mod tests {
     fn hashing_in_parts_matches_the_whole_key() {
         for parts in [
             ["", "", ""],
-            ["list", ":page-", "3"],
+            ["seed", ":key-", "3"],
             ["g1abc", ".2", ".34"],
             ["α", ":", "星"],
         ] {
@@ -142,10 +151,10 @@ mod tests {
 
     #[test]
     fn system_poles_are_stable_and_isotropic() {
-        let tilt = |page| plane_tilt(&star_id("list", page));
+        let tilt = |index| plane_tilt(&format!("g3c020000008a.2.{index}"));
         assert_eq!(tilt(3), tilt(3));
         assert_ne!(tilt(0), tilt(1));
-        // Pages of one list are as independent as separate lists.
+        // Neighbouring stars of one cell are as independent as distant ones.
         let tilts: Vec<_> = (0..4000).map(tilt).collect();
         assert!(tilts.iter().all(|t| (0.0..=PI).contains(&t[0])));
         // Uniform poles have cos(inclination) uniform on [-1, 1].

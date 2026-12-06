@@ -169,13 +169,8 @@ fn a_prediction_runs_in_slices_and_says_how_far_it_got() {
 
 /// Prescribed Sun/Earth scales, independent of generated population changes.
 fn planet_field() -> (Field, Planet) {
-    let galaxy = crate::demo_galaxy();
-    let (system, planet) = galaxy
-        .systems
-        .iter()
-        .flat_map(|s| s.planets.iter().map(move |p| (s, p)))
-        .find(|(s, p)| s.barycentres_on(p.page).next().is_none() && p.mass_earth > 0.5)
-        .unwrap();
+    let system = crate::fixtures::single();
+    let planet = system.planets.iter().find(|p| p.mass_earth > 0.5).unwrap();
     let mut system = system.clone();
     let id = planet.id.clone();
     let planet = system.planets.iter_mut().find(|p| p.id == id).unwrap();
@@ -187,11 +182,7 @@ fn planet_field() -> (Field, Planet) {
         semi_major_au: 1.0,
         ..Default::default()
     };
-    let star = system
-        .stars
-        .iter_mut()
-        .find(|s| s.page == planet.page)
-        .unwrap();
+    let star = system.stars.first_mut().unwrap();
     star.mass_solar = 1.0;
     planet.host = star.id.clone();
     let host = star.id.clone();
@@ -199,7 +190,7 @@ fn planet_field() -> (Field, Planet) {
     system.planets.retain(|p| p.id == id);
     system.stars.retain(|s| s.id == host);
     system.barycentres.clear();
-    (Field::new(system, planet.page), planet)
+    (Field::new(system), planet)
 }
 
 fn around(field: &Field, planet: &Planet, height: f64, speed_share: f64) -> Craft {
@@ -252,7 +243,7 @@ fn an_escape_reports_leaving_the_planet_for_its_star() {
     let prediction = predict(&craft, &field).unwrap();
     assert_eq!(prediction.reference, planet.id);
     assert!(!prediction.bound);
-    let star = field.system().stars_on(planet.page).next().unwrap();
+    let star = field.system().stars.first().unwrap();
     let exit = prediction.events.iter().find_map(|e| match e {
         Event::Reference { seconds, id } => Some((seconds, id)),
         _ => None,

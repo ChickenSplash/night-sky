@@ -21,7 +21,7 @@ use crate::render::debug::RenderDebug;
 use crate::scene::{CameraPose, CameraRig, CameraVelocity};
 use crate::stars::stream::{Starfield, StreamMetrics};
 use crate::ui::terminal;
-use crate::{Clock, Navigation, Universe};
+use crate::{Clock, Navigation};
 use bevy::diagnostic::DiagnosticsStore;
 use bevy::prelude::*;
 use bevy_egui::{EguiContexts, egui};
@@ -118,12 +118,7 @@ impl Default for DevTools {
     }
 }
 
-type Scene<'w> = (
-    Res<'w, Universe>,
-    Res<'w, Navigation>,
-    Res<'w, Clock>,
-    Res<'w, Time>,
-);
+type Scene<'w> = (Res<'w, Navigation>, Res<'w, Clock>, Res<'w, Time>);
 type Camera<'w> = (
     Res<'w, CameraRig>,
     Res<'w, CameraPose>,
@@ -155,7 +150,7 @@ pub fn draw(
     window: Query<&Window, With<bevy::window::PrimaryWindow>>,
 ) {
     let (mut contexts, mut writer, mut typed, mut commands) = interaction;
-    let (universe, nav, clock, time) = scene;
+    let (nav, clock, time) = scene;
     let (rig, pose, velocity) = camera;
     let (searches, starfield, mut metrics, debug, diagnostics, mut core_load, tests, tuning) =
         rendering;
@@ -230,14 +225,7 @@ pub fn draw(
                             atmosphere(ui, &tuning, diagnostics.as_deref(), &mut out)
                         }
                         Tab::Controls => controls(ui, &mut bindings),
-                        Tab::State => state(
-                            ui,
-                            &universe,
-                            &nav,
-                            &clock,
-                            (&rig, &pose, &velocity),
-                            &searches,
-                        ),
+                        Tab::State => state(ui, &nav, &clock, (&rig, &pose, &velocity), &searches),
                         _ => {
                             report = tools_tab(
                                 ui,
@@ -254,14 +242,7 @@ pub fn draw(
     metrics.instrumentation_latest.debug_window_ms = window_start.elapsed().as_secs_f64() * 1000.0;
     tools.open = open;
     if report {
-        tools.report = save_bug_report(
-            &mut commands,
-            &universe,
-            &nav,
-            &clock,
-            (&rig, &pose),
-            &starfield,
-        );
+        tools.report = save_bug_report(&mut commands, &nav, &clock, (&rig, &pose), &starfield);
     }
     writer.write_batch(out);
     typed.write_batch(lines.into_iter().map(|line| Typed {

@@ -357,7 +357,7 @@ fn prediction_readout(live: &Live, seconds: f64) -> PredictionReadout {
 }
 
 /// The inspector's title, facts and note for a craft, live at `seconds`.
-pub fn facts(live: &Live, galaxy: &Galaxy, seconds: f64) -> (String, Vec<(String, String)>) {
+pub fn facts(live: &Live, seconds: f64) -> (String, Vec<(String, String)>) {
     use crate::format::{duration_text, km_text, number, signed_number, speed_label};
     let (state, reference) = live.surroundings(seconds);
     let mut rows = vec![("Type".to_owned(), live.craft.kind.label().to_owned())];
@@ -402,14 +402,14 @@ pub fn facts(live: &Live, galaxy: &Galaxy, seconds: f64) -> (String, Vec<(String
     ));
     rows.push(("Arrival".into(), live.arrival_status()));
     if let Some(route) = &live.craft.route {
-        rows.extend(route_facts(live, galaxy, route));
+        rows.extend(route_facts(live, route));
     }
     if let Some(exit) = &live.craft.warp.last_match {
         rows.push((
             "Last matched dropout".into(),
             format!(
                 "{} · {}",
-                body_label(live, galaxy, &exit.body),
+                body_label(live, &exit.body),
                 if exit.orbit {
                     "rough orbit"
                 } else {
@@ -427,14 +427,14 @@ pub fn facts(live: &Live, galaxy: &Galaxy, seconds: f64) -> (String, Vec<(String
         if key.is_empty() {
             "Galactic space".into()
         } else {
-            crate::navigation::galaxy_nav::label(galaxy, key)
+            space_simulation::galaxy::cells::catalogue_name(key)
         },
     ));
     if let Some(body) = reference {
         let relative = relative(state, body.state);
         let r = distance(relative.position, [0.0; 3]);
         let v = distance(relative.velocity, [0.0; 3]);
-        rows.push(("Around".into(), body_label(live, galaxy, &body.id)));
+        rows.push(("Around".into(), body_label(live, &body.id)));
         rows.push(("Altitude".into(), km_text((r - body.radius_m) / 1_000.0)));
         rows.push(("Speed".into(), speed_label(v)));
         let orbit = space_simulation::craft::Elements::of(relative, body.gm);
@@ -449,7 +449,7 @@ pub fn facts(live: &Live, galaxy: &Galaxy, seconds: f64) -> (String, Vec<(String
             None => rows.push(("Two-body orbit".into(), "Escaping".into())),
         }
     }
-    rows.extend(prediction_facts(live, galaxy, seconds));
+    rows.extend(prediction_facts(live, seconds));
     let thrust = distance(live.craft.input.thrust, [0.0; 3]);
     rows.push((
         "Thrust".into(),
@@ -486,11 +486,7 @@ pub fn facts(live: &Live, galaxy: &Galaxy, seconds: f64) -> (String, Vec<(String
 }
 
 /// The inspector's route facts: target, stage and progress, or how it ended.
-fn route_facts(
-    live: &Live,
-    galaxy: &Galaxy,
-    route: &space_simulation::craft::Route,
-) -> Vec<(String, String)> {
+fn route_facts(live: &Live, route: &space_simulation::craft::Route) -> Vec<(String, String)> {
     use crate::format::{duration_text, km_text};
     use space_simulation::craft::{ArrivalMode, route::Stage};
     let arrival = match route.arrival {
@@ -500,7 +496,7 @@ fn route_facts(
     };
     let mut rows = vec![(
         "Route".into(),
-        format!("{} · {arrival}", body_label(live, galaxy, &route.target)),
+        format!("{} · {arrival}", body_label(live, &route.target)),
     )];
     if !route.active() {
         rows.push(("Route ended".into(), route.end.clone().unwrap_or_default()));
@@ -521,7 +517,7 @@ fn route_facts(
     }
     rows.push(("Route distance".into(), distance));
     if let Some(around) = &route.around {
-        rows.push(("Route around".into(), body_label(live, galaxy, around)));
+        rows.push(("Route around".into(), body_label(live, around)));
     }
     let mut eta = format!(
         "{} · trip {}",
@@ -545,7 +541,7 @@ fn route_facts(
 }
 
 /// The inspector's prediction facts: reference, age and upcoming events.
-fn prediction_facts(live: &Live, galaxy: &Galaxy, seconds: f64) -> Vec<(String, String)> {
+fn prediction_facts(live: &Live, seconds: f64) -> Vec<(String, String)> {
     use crate::format::{duration_text, km_text};
     use space_simulation::craft::predict::End;
     if live.craft.warp.engaged || live.star().is_empty() {
@@ -571,7 +567,7 @@ fn prediction_facts(live: &Live, galaxy: &Galaxy, seconds: f64) -> Vec<(String, 
             format!(
                 "{} ahead, around {}{state}",
                 duration_text((p.shown_end(seconds) - seconds).max(0.0)),
-                body_label(live, galaxy, &p.reference)
+                body_label(live, &p.reference)
             ),
         ),
         (
@@ -604,7 +600,7 @@ fn prediction_facts(live: &Live, galaxy: &Galaxy, seconds: f64) -> Vec<(String, 
                 format!("Predicted {}", if exit { "exit" } else { "encounter" }),
                 format!(
                     "{} in {}",
-                    body_label(live, galaxy, &id),
+                    body_label(live, &id),
                     duration_text(at - seconds)
                 ),
             ),
@@ -617,7 +613,7 @@ fn prediction_facts(live: &Live, galaxy: &Galaxy, seconds: f64) -> Vec<(String, 
             "Predicted model-boundary crossing".into(),
             format!(
                 "{} in {}",
-                body_label(live, galaxy, body),
+                body_label(live, body),
                 duration_text(p.end_seconds() - seconds)
             ),
         ));

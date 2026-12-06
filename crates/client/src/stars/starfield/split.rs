@@ -140,7 +140,7 @@ impl Split {
 
 /// A system's stars and pairs, for `member_position`.
 fn split_system(id: &str) -> (space_shared::StarSystem, bevy::math::DQuat) {
-    let (stars, barycentres) = space_simulation::system_stars(id);
+    let (stars, barycentres) = space_simulation::system_stars(id).unwrap_or_default();
     let system = space_shared::StarSystem {
         id: id.to_owned(),
         name: String::new(),
@@ -148,7 +148,6 @@ fn split_system(id: &str) -> (space_shared::StarSystem, bevy::math::DQuat) {
         planets: Vec::new(),
         stars,
         barycentres,
-        page_stars: Vec::new(),
     };
     (system, crate::scene::star_frame(id))
 }
@@ -161,9 +160,10 @@ fn apart(
     at: DVec3,
     seconds: f64,
 ) -> impl Iterator<Item = StarInstance> + '_ {
-    let offsets = space_simulation::star_positions(system, 0, seconds);
+    let offsets = space_simulation::star_positions(system, seconds);
     system
-        .stars_on(0)
+        .stars
+        .iter()
         .zip(offsets)
         .map(move |(member, offset)| {
             let position = at + plane * DVec3::from_array(offset) / PC_METRES;

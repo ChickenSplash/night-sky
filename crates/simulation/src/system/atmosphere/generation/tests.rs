@@ -18,7 +18,6 @@ fn orbit_at(au: f64) -> Orbit {
 fn star(id: &str, mass: f64, luminosity: f64) -> Star {
     Star {
         id: id.into(),
-        page: 0,
         spectral: "G2 V".into(),
         kind: "Yellow dwarf".into(),
         mass_solar: mass,
@@ -39,7 +38,6 @@ fn system(stars: Vec<Star>, pairs: Vec<Barycentre>) -> StarSystem {
         stars,
         barycentres: pairs,
         planets: Vec::new(),
-        page_stars: Vec::new(),
     }
 }
 
@@ -130,7 +128,6 @@ fn source_surface_flux_bounds_all_heating_samples_including_hot_remnants() {
         .into_iter()
         .map(|(id, a, b)| Barycentre {
             id: id.into(),
-            page: 0,
             component: id.into(),
             members: [a.into(), b.into()],
             orbit: orbit_at(1e-10),
@@ -172,7 +169,6 @@ fn all_stars_contribute_for_both_stellar_and_circumbinary_hosts() {
         vec![star("A", 1.0, 1.0), star("B", 1.0, 2.0)],
         vec![Barycentre {
             id: "AB".into(),
-            page: 0,
             component: "AB".into(),
             members: ["A".into(), "B".into()],
             orbit: orbit_at(10.0),
@@ -207,14 +203,12 @@ fn nested_companions_contribute_and_initial_phases_do_not_set_generated_climate(
         vec![
             Barycentre {
                 id: "AB".into(),
-                page: 0,
                 component: "AB".into(),
                 members: ["A".into(), "B".into()],
                 orbit: orbit_at(0.1),
             },
             Barycentre {
                 id: "ABC".into(),
-                page: 0,
                 component: "ABC".into(),
                 members: ["AB".into(), "C".into()],
                 orbit: orbit_at(10.0),
@@ -478,12 +472,11 @@ fn population_is_deterministic_valid_and_varied_without_changing_orbits() {
     let mut surface = 0;
     let mut envelope = 0;
     let mut extended = 0;
-    for index in 0..120 {
-        let key = format!("atmosphere-population:{index}");
-        let first = crate::bodies(&key);
-        let again = crate::bodies(&key);
+    for key in crate::fixtures::nearest(120) {
+        let first = crate::bodies(&key).unwrap();
+        let again = crate::bodies(&key).unwrap();
         assert_eq!(first.planets.len(), again.planets.len());
-        let expected_age = crate::system_age_gyr(&key);
+        let expected_age = crate::system_age_gyr(&key).unwrap();
         for (planet, repeated) in first.planets.iter().zip(&again.planets) {
             assert_conserved(&planet.body);
             assert_eq!(planet.id(), repeated.id());
@@ -564,7 +557,10 @@ fn population_is_deterministic_valid_and_varied_without_changing_orbits() {
 
 #[test]
 fn changed_loss_history_preserves_orbits_and_source_but_reconciles_structure() {
-    let original = crate::bodies("atmosphere-independent-streams");
+    let original = crate::galactic_bodies(
+        "atmosphere-independent-streams",
+        crate::galaxy::Component::ThinDisc,
+    );
     let mut changed = original.clone();
     populate(&mut changed, 0.01);
     assert_eq!(changed.stars, original.stars);

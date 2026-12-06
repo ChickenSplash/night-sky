@@ -22,13 +22,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.reply(200, {"synopsis": "set_debug <switch> <on>", "about": "Render switches"})
         elif self.path == "/state/missing":
             self.reply(404, {"error": "Unknown snapshot path"})
-        elif self.path == "/state/lists":
-            self.reply(200, [{"id": "demo", "name": "Demo", "tasks": 3,
-                              "systems": [{"page": 0, "star": "g1.2.3"}]}])
         elif self.path == "/state":
             # Flying on the first read after a command, landed on the next.
             self.server.flights = getattr(self.server, "flights", 0) + 1
-            self.reply(200, {"sampled_unix_ms": 2 ** 53, "trail": ["Milky Way", "Demo"],
+            self.reply(200, {"sampled_unix_ms": 2 ** 53, "trail": ["Milky Way", "Star"],
                              "presentation_mode": "simulation", "location_body": None,
                              "camera": {"flying": self.server.flights == 1}})
         else:
@@ -43,12 +40,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif body.startswith("search "):
             self.server.shown = True
             self.reply(202, {"status": "accepted"})
-        elif body == "jump missing":
-            self.reply(409, {"error": "Unknown list `missing`"})
+        elif body == "visit_star missing":
+            self.reply(409, {"error": "Unknown star `missing`"})
         elif self.path == "/screenshot" and getattr(self.server, "png", None):
             self.reply(202, {"status": "capture_scheduled", "png": self.server.png})
         else:
-            self.reply(202, {"status": "accepted" if body.startswith("jump") else "queued"})
+            self.reply(202, {"status": "accepted" if body.startswith("visit_star") else "queued"})
 
     def search_get(self):
         entry = {"id": 5, "asker": "api", "query": "kind=planet within_ly=50", "origin_pc": [1.0, 2.0, 3.0],
@@ -175,22 +172,19 @@ class CliTests(unittest.TestCase):
 
     def test_wait_polls_until_the_flight_lands(self):
         self.server.flights = 0
-        result = self.run_cli("cmd", "--wait", "jump demo")
+        result = self.run_cli("cmd", "--wait", "visit_star g1.2.3")
         self.assertEqual(result.returncode, 0, result.stderr)
         settled = json.loads(result.stdout)["settled"]
-        self.assertEqual(settled["trail"], ["Milky Way", "Demo"])
+        self.assertEqual(settled["trail"], ["Milky Way", "Star"])
         self.assertFalse(settled["camera"]["flying"])
         self.assertEqual(self.server.flights, 2)
 
     def test_refused_commands_explain_why(self):
-        result = self.run_cli("cmd", "jump missing")
+        result = self.run_cli("cmd", "visit_star missing")
         self.assertEqual(result.returncode, 1)
-        self.assertIn("HTTP 409: Unknown list `missing`", result.stderr)
+        self.assertIn("HTTP 409: Unknown star `missing`", result.stderr)
 
-    def test_lists_and_screenshot_paths(self):
-        result = self.run_cli("lists")
-        self.assertEqual(json.loads(result.stdout),
-                         [{"id": "demo", "name": "Demo", "tasks": 3, "systems": ["g1.2.3"]}])
+    def test_screenshot_paths(self):
         import tempfile
         with tempfile.TemporaryDirectory() as directory:
             self.server.png = str(Path(directory) / "shot.png")

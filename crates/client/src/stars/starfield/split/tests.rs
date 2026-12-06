@@ -138,15 +138,15 @@ fn a_split_system_is_its_stars_where_their_bodies_are_drawn() {
     let id = "g2e4960.3.6000";
     let (system, plane) = split_system(id);
     assert_eq!(system.stars.len(), 3);
-    // The same plane as the system's page when it is visited.
+    // The same plane as the system when it is visited.
     let visited = crate::navigation::galaxy_nav::generated(id, DVec3::ZERO).unwrap();
-    assert_eq!(plane, crate::scene::page_frame(&visited, 0));
+    assert_eq!(plane, crate::scene::system_frame(&visited));
     let at = DVec3::new(30.0, -2.0, 5.0);
     let seconds = 1.5e10;
     let stars: Vec<_> = apart(&system, plane, at, seconds).collect();
     let mut light = 0.0;
     for (star, body) in stars.iter().zip(&system.stars) {
-        let local = space_simulation::member_position(&visited, 0, &body.id, seconds);
+        let local = space_simulation::member_position(&visited, &body.id, seconds);
         let expected = at + plane * DVec3::from_array(local) / PC_METRES;
         let drawn = Vec3::from_array(star.position).as_dvec3();
         assert!(drawn.distance(expected) < 1e-5, "{drawn} {expected}");

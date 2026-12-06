@@ -214,7 +214,6 @@ pub fn catalogue_name(id: &str) -> String {
 pub fn planet_designation(host: &str, index: usize) -> String {
     crate::star::multiple::designation(
         &catalogue_name(crate::star::multiple::system_key(host)),
-        " ",
         crate::star::multiple::member_letters(host),
         index,
     )
@@ -998,7 +997,7 @@ mod tests {
             parse_cell_star(&id),
             Some((Cell::containing(12, home).unwrap(), Component::Halo, 42))
         );
-        assert_eq!(parse_cell_star("list:page-0"), None);
+        assert_eq!(parse_cell_star("elsewhere"), None);
     }
 
     #[test]
@@ -1080,7 +1079,7 @@ mod tests {
         let missing = cell_star_id(cell, Component::ThinDisc, 1 << 40);
         assert_eq!(second.star(&missing), None);
         let system = cell_planetary_system(&stars[0].id).unwrap();
-        assert_eq!(system.len() as u32, crate::planet_count(&stars[0].id));
+        assert_eq!(Some(system.len() as u32), crate::planet_count(&stars[0].id));
     }
 
     #[test]

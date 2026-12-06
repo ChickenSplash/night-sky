@@ -3,7 +3,6 @@
 use super::{Atlas, Cache, Refused, Reply, Request, Voyage, Wait};
 use crate::galaxy::{PC_METRES, neighbourhood::Region};
 use glam::DVec3;
-use space_shared::Galaxy;
 
 mod native;
 pub use native::Native;
@@ -64,7 +63,7 @@ impl<B: Backend> Loader<B> {
     /// Once per host update, not per craft. Queued interests expire each round:
     /// turning, despawning or changing speed cannot leave stale work behind.
     /// Already running jobs finish, with at most MAX_RUNNING obsolete jobs.
-    pub fn begin_round(&mut self, round: i64, lists: &Galaxy) {
+    pub fn begin_round(&mut self, round: i64) {
         self.queued.clear();
         self.cache.round(round);
         let mut i = 0;
@@ -74,7 +73,7 @@ impl<B: Backend> Loader<B> {
                 match result {
                     Ok(reply) => {
                         self.error = None;
-                        self.cache.accept(&wait, reply, lists);
+                        self.cache.accept(&wait, reply);
                     }
                     Err(error) => self.error = Some(error),
                 }
@@ -86,13 +85,13 @@ impl<B: Backend> Loader<B> {
 
     /// True only when this dependency is ready. Full queues defer submission;
     /// the craft remains at its exact tick and offers the demand next round.
-    pub fn request(&mut self, wait: &Wait, required: bool, lists: &Galaxy) -> bool {
+    pub fn request(&mut self, wait: &Wait, required: bool) -> bool {
         let known = match wait {
             Wait::Region(region) => self.cache.region(*region).is_some(),
             Wait::System(candidate) => self.cache.arrival(&candidate.id).is_some(),
             Wait::Star(id) => self.cache.locate(id).is_some(),
         };
-        if known || self.cache.chart(wait, lists) {
+        if known {
             return true;
         }
         if self.running.iter().any(|(w, _)| same(w, wait)) {
@@ -135,9 +134,9 @@ impl<B: Backend> Loader<B> {
         (self.queued.len(), self.running.len())
     }
 
-    pub fn prefetch(&mut self, voyage: &Voyage, lists: &Galaxy) {
+    pub fn prefetch(&mut self, voyage: &Voyage) {
         for wait in prefetch(voyage, &self.cache) {
-            self.request(&wait, false, lists);
+            self.request(&wait, false);
         }
     }
 
@@ -145,13 +144,7 @@ impl<B: Backend> Loader<B> {
     /// callers retain the ship and its queued orders while other ships advance.
     /// Call begin_round/dispatch once around the fleet, and impose a fleet-wide
     /// step budget as well as this per-ship budget in a production host.
-    pub fn catch_up(
-        &mut self,
-        voyage: &mut Voyage,
-        until_tick: i64,
-        max_steps: usize,
-        lists: &Galaxy,
-    ) -> Progress {
+    pub fn catch_up(&mut self, voyage: &mut Voyage, until_tick: i64, max_steps: usize) -> Progress {
         let mut progress = Progress::default();
         while voyage.craft.tick < until_tick && progress.steps < max_steps {
             match voyage.step(&self.cache) {
@@ -160,7 +153,7 @@ impl<B: Backend> Loader<B> {
                     progress.refused.extend(step.refused);
                 }
                 Err(wait) => {
-                    if self.request(&wait, true, lists) {
+                    if self.request(&wait, true) {
                         continue;
                     }
                     progress.waiting = Some(wait);
@@ -168,7 +161,7 @@ impl<B: Backend> Loader<B> {
                 }
             }
         }
-        self.prefetch(voyage, lists);
+        self.prefetch(voyage);
         progress
     }
 }

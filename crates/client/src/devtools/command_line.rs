@@ -48,7 +48,6 @@ impl Plugin for CommandLinePlugin {
 fn run(
     mut typed: MessageReader<Typed>,
     mut commands: MessageWriter<UiCommand>,
-    universe: Res<crate::Universe>,
     nav: Res<crate::Navigation>,
     field: Res<crate::stars::stream::Starfield>,
     fleet: Res<crate::craft::Fleet>,
@@ -79,7 +78,7 @@ fn run(
                 Ok(())
             }
             line => parse(line).and_then(|command| {
-                command.check(&universe.0, &nav, &field, &fleet)?;
+                command.check(&nav, &field, &fleet)?;
                 commands.write(command);
                 Ok(())
             }),
@@ -140,7 +139,7 @@ pub struct Usage {
 
 /// Every `UiCommand`, by its serde name. A test fails, naming the command,
 /// when a variant has no entry here or an entry's fields do not match.
-pub const USAGE: [Usage; 36] = [
+pub const USAGE: [Usage; 32] = [
     Usage {
         name: "steer_craft",
         fields: &["order", "id", "tick", "in_s", "for_s"],
@@ -162,16 +161,6 @@ pub const USAGE: [Usage; 36] = [
         about: "Select a pair of the visited system by ID, such as <star>#AB",
     },
     Usage {
-        name: "jump",
-        fields: &["list"],
-        about: "Open a list's constellation, by list ID",
-    },
-    Usage {
-        name: "find_task",
-        fields: &["list", "task"],
-        about: "Fly to a task's page and select it",
-    },
-    Usage {
         name: "inspect",
         fields: &["planet"],
         about: "Select any planet by stable ID without travelling",
@@ -182,24 +171,14 @@ pub const USAGE: [Usage; 36] = [
         about: "Select the galaxy without travelling",
     },
     Usage {
-        name: "select_list",
-        fields: &["id"],
-        about: "Select a list without opening it or travelling",
-    },
-    Usage {
-        name: "show_page",
-        fields: &["page"],
-        about: "Show a page of the visited list",
-    },
-    Usage {
         name: "set_presentation_mode",
         fields: &["presentation_mode"],
-        about: "simulation, table or constellation",
+        about: "simulation or table",
     },
     Usage {
         name: "visit_star",
         fields: &["id", "presentation_mode"],
-        about: "Fly to a star's system by ID: simulation, table or constellation",
+        about: "Fly to a star's system by ID: simulation or table",
     },
     Usage {
         name: "fly_to_planet",

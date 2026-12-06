@@ -4,7 +4,7 @@ use crate::devtools::command_line::{Source, Typed};
 use crate::scene::{CameraPose, CameraRig};
 use crate::search::Asker;
 use crate::stars::stream::Starfield;
-use crate::{Clock, Navigation, Universe};
+use crate::{Clock, Navigation};
 use bevy::prelude::*;
 use serde_json::{Value, json};
 use std::sync::{
@@ -47,7 +47,7 @@ pub(super) fn receive(
     api: Res<HttpApi>,
     mut writer: MessageWriter<Typed>,
     mut commands: Commands,
-    scene: (Res<Universe>, Res<Navigation>, Res<Clock>),
+    scene: (Res<Navigation>, Res<Clock>),
     camera: (Res<CameraRig>, Res<CameraPose>),
     field: Res<Starfield>,
     search: (Res<crate::search::Searches>, Res<crate::craft::Fleet>),
@@ -65,11 +65,10 @@ pub(super) fn receive(
                 });
             }
             Job::Capture(reply) => {
-                let (universe, nav, clock) = &scene;
+                let (nav, clock) = &scene;
                 let (rig, pose) = &camera;
                 let result = crate::devtools::tabs::tools::save_bug_report(
                     &mut commands,
-                    universe,
                     nav,
                     clock,
                     (rig, pose),
@@ -87,9 +86,9 @@ pub(super) fn receive(
                 }));
             }
             Job::Search(job, reply) => {
-                let (universe, _, clock) = &scene;
+                let (_, clock) = &scene;
                 let (searches, fleet) = &search;
-                let live = crate::search::live_now(fleet, universe, clock);
+                let live = crate::search::live_now(fleet, clock);
                 let _ = reply.try_send(searches.hub.submit(
                     Asker::Api,
                     job.query,

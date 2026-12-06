@@ -7,7 +7,7 @@ use crate::format::{grouped, number};
 use crate::scene::{CameraPose, CameraRig};
 use crate::stars::stream::{Starfield, StreamMetrics};
 use crate::ui::terminal;
-use crate::{Clock, Navigation, Universe};
+use crate::{Clock, Navigation};
 use bevy::prelude::*;
 use bevy_egui::egui;
 
@@ -291,30 +291,20 @@ fn core_load_test(ui: &mut egui::Ui, load: &mut CoreLoad, field: &Starfield) {
 
 pub fn save_bug_report(
     commands: &mut Commands,
-    universe: &Universe,
     nav: &Navigation,
     clock: &Clock,
     (rig, pose): (&CameraRig, &CameraPose),
     starfield: &Starfield,
 ) -> String {
-    let (galaxy, clock) = (&universe.0, &clock.0);
-    let system = nav.system(galaxy);
+    let clock = &clock.0;
+    let system = nav.system();
     let state = format!(
-        "System ID: {}\nArrived: {}\nList: {}\nPage: {}\nPresentation mode: {:?}\nFollowing: {}\nSelection: {:?}\nSource: {}\nSystems: {}\nTasks: {}\nSimulated seconds: {:.3}\nRate: {:.3}\nPaused: {}\nDesired target (m): {:?}\nDesired range (m): {:.3}\nDisplayed eye relative to page star (m): {:?}\nDisplayed range (m): {:.3}\nFlight progress: {:?}\nGalaxy: {}\n",
+        "System ID: {}\nArrived: {}\nPresentation mode: {:?}\nFollowing: {}\nSelection: {:?}\nSimulated seconds: {:.3}\nRate: {:.3}\nPaused: {}\nDesired target (m): {:?}\nDesired range (m): {:.3}\nDisplayed eye relative to the star (m): {:?}\nDisplayed range (m): {:.3}\nFlight progress: {:?}\nGalaxy: {}\n",
         system.map_or("none", |s| s.id.as_str()),
         nav.arrived,
-        nav.list().is_some(),
-        nav.page,
         nav.presentation_mode,
         nav.following,
         nav.selection,
-        galaxy.source,
-        galaxy.systems.len(),
-        galaxy
-            .systems
-            .iter()
-            .map(|s| s.planets.len())
-            .sum::<usize>(),
         clock.seconds,
         clock.rate,
         clock.paused,

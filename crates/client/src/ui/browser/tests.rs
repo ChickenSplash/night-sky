@@ -115,19 +115,9 @@ fn search_controls_precede_a_separate_chip_row_with_optional_system_scope() {
             let searches = Searches::default();
             let nav = Navigation {
                 arrived: at_system,
-                visit: Some(crate::Visit::Generated(Box::new(
-                    crate::navigation::galaxy_nav::generated(
-                        "g78040000.2.854",
-                        bevy::math::DVec3::ZERO,
-                    )
-                    .unwrap(),
-                ))),
+                visit: Some(Box::new(space_simulation::fixtures::single())),
                 ..Default::default()
             };
-            let universe = Universe(space_shared::Galaxy {
-                source: String::new(),
-                systems: vec![],
-            });
             let field = crate::stars::stream::Starfield::default();
             let mut browser = Browser {
                 query: Query::parse("kind=star temperature_k=3000..9000").unwrap(),
@@ -151,7 +141,6 @@ fn search_controls_precede_a_separate_chip_row_with_optional_system_scope() {
                                 &View {
                                     searches: &searches,
                                     nav: &nav,
-                                    universe: &universe,
                                     field: &field,
                                     craft: crate::craft::Now::none(),
                                 },
@@ -217,7 +206,6 @@ fn reset_stays_right_of_refresh_and_disappears_after_full_reset() {
             let mut browser = Browser { query, text: "unfinished search".into(), text_error: Some("test error".into()), ..Default::default() };
             let searches = Searches::default();
             let nav = Navigation::default();
-            let universe = Universe(space_shared::Galaxy { source: String::new(), systems: vec![] });
             let field = crate::stars::stream::Starfield::default();
             browser.query.scope = Scope::Within { radius_ly: 123.0 };
             browser.query.limit = 123;
@@ -231,7 +219,7 @@ fn reset_stays_right_of_refresh_and_disappears_after_full_reset() {
                 }, |ctx| {
                     egui::CentralPanel::default().show(ctx, |ui| {
                         right.set(ui.max_rect().right());
-                        browser.scope(ui, &View { searches: &searches, nav: &nav, universe: &universe, field: &field, craft: crate::craft::Now::none() }, &mut vec![]);
+                        browser.scope(ui, &View { searches: &searches, nav: &nav, field: &field, craft: crate::craft::Now::none() }, &mut vec![]);
                     });
                 })
             };
@@ -296,10 +284,6 @@ fn table_headers_match_shared_section_heading_typography() {
     kit::plain_style(&ctx);
     let searches = Searches::default();
     let nav = Navigation::default();
-    let universe = Universe(space_shared::Galaxy {
-        source: String::new(),
-        systems: vec![],
-    });
     let field = crate::stars::stream::Starfield::default();
     let output = ctx.run(
         egui::RawInput {
@@ -321,7 +305,6 @@ fn table_headers_match_shared_section_heading_typography() {
                             &View {
                                 searches: &searches,
                                 nav: &nav,
-                                universe: &universe,
                                 field: &field,
                                 craft: crate::craft::Now::none(),
                             },
@@ -652,10 +635,6 @@ fn opening_browser_keeps_its_height_stable_and_inside_the_viewport() {
     kit::plain_style(&ctx);
     let searches = Searches::default();
     let nav = Navigation::default();
-    let universe = Universe(space_shared::Galaxy {
-        source: String::new(),
-        systems: Vec::new(),
-    });
     let field = crate::stars::stream::Starfield::default();
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 800.0));
     let mut browser = Browser {
@@ -677,7 +656,6 @@ fn opening_browser_keeps_its_height_stable_and_inside_the_viewport() {
                     View {
                         searches: &searches,
                         nav: &nav,
-                        universe: &universe,
                         field: &field,
                         craft: crate::craft::Now::none(),
                     },
@@ -710,10 +688,6 @@ fn results_scrollbar_only_appears_when_rows_overflow() {
     ctx.style_mut(|style| style.animation_time = 0.0);
     let searches = Searches::default();
     let nav = Navigation::default();
-    let universe = Universe(space_shared::Galaxy {
-        source: String::new(),
-        systems: vec![],
-    });
     let field = crate::stars::stream::Starfield::default();
     let frame = |height| {
         ctx.run(
@@ -734,7 +708,6 @@ fn results_scrollbar_only_appears_when_rows_overflow() {
                         &View {
                             searches: &searches,
                             nav: &nav,
-                            universe: &universe,
                             field: &field,
                             craft: crate::craft::Now::none(),
                         },
@@ -767,10 +740,6 @@ fn result_rows_follow_scene_selection_and_emit_selection_commands() {
     let ctx = egui::Context::default();
     kit::plain_style(&ctx);
     let searches = Searches::default();
-    let universe = Universe(space_shared::Galaxy {
-        source: String::new(),
-        systems: vec![],
-    });
     let field = crate::stars::stream::Starfield::default();
     let mut nav = Navigation::default();
     let frame = |nav: &Navigation, events| {
@@ -794,7 +763,6 @@ fn result_rows_follow_scene_selection_and_emit_selection_commands() {
                         &View {
                             searches: &searches,
                             nav,
-                            universe: &universe,
                             field: &field,
                             craft: crate::craft::Now::none(),
                         },
@@ -891,10 +859,6 @@ fn animated_result_panes_never_expand_their_parent_viewport() {
     });
     let ctx = egui::Context::default();
     kit::plain_style(&ctx);
-    let universe = Universe(space_shared::Galaxy {
-        source: String::new(),
-        systems: vec![],
-    });
     let field = crate::stars::stream::Starfield::default();
     let mut nav = Navigation::default();
     let mut browser = Browser {
@@ -932,7 +896,6 @@ fn animated_result_panes_never_expand_their_parent_viewport() {
                         &View {
                             searches: &searches,
                             nav: &nav,
-                            universe: &universe,
                             field: &field,
                             craft: crate::craft::Now::none(),
                         },

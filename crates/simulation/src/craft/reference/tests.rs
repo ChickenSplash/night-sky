@@ -5,7 +5,6 @@ use space_shared::{Barycentre, Orbit, Star};
 fn star(letter: &str, mass_solar: f64) -> Star {
     Star {
         id: format!("t#{letter}"),
-        page: 0,
         spectral: "G2 V".into(),
         kind: "Yellow dwarf".into(),
         mass_solar,
@@ -21,7 +20,6 @@ fn star(letter: &str, mass_solar: f64) -> Star {
 fn pair(letters: &str, members: [&str; 2], semi_major_au: f64) -> Barycentre {
     Barycentre {
         id: format!("t#{letters}"),
-        page: 0,
         component: letters.into(),
         members: members.map(|m| format!("t#{m}")),
         orbit: Orbit {
@@ -57,9 +55,8 @@ fn triple() -> Field {
             pair("AB", ["A", "B"], 20.0),
             pair("ABC", ["AB", "C"], 400.0),
         ],
-        page_stars: Vec::new(),
     };
-    Field::new(system, 0)
+    Field::new(system)
 }
 
 fn at(field: &Field, id: &str, offset_au: [f64; 3]) -> [f64; 3] {

@@ -7,7 +7,6 @@ use space_shared::{Barycentre, Orbit, Planet, Star, StarSystem};
 fn star(letter: &str, mass_solar: f64) -> Star {
     Star {
         id: format!("t#{letter}"),
-        page: 0,
         spectral: "G2 V".into(),
         kind: "Yellow dwarf".into(),
         mass_solar,
@@ -23,7 +22,6 @@ fn star(letter: &str, mass_solar: f64) -> Star {
 fn pair(letters: &str, members: [&str; 2], semi_major_au: f64) -> Barycentre {
     Barycentre {
         id: format!("t#{letters}"),
-        page: 0,
         component: letters.into(),
         members: members.map(|m| format!("t#{m}")),
         orbit: Orbit {
@@ -59,39 +57,31 @@ fn triple(ab_au: f64) -> Field {
         environment: Some(airless()),
         ..Planet::default()
     };
-    Field::new(
-        StarSystem {
-            id: "t".into(),
-            name: "Test".into(),
-            position_ly: [0.0; 3],
-            planets: vec![planet],
-            stars: vec![star("A", 1.0), star("B", 1.0), star("C", 1.0)],
-            barycentres: vec![
-                pair("AB", ["A", "B"], ab_au),
-                pair("ABC", ["AB", "C"], 400.0),
-            ],
-            page_stars: Vec::new(),
-        },
-        0,
-    )
+    Field::new(StarSystem {
+        id: "t".into(),
+        name: "Test".into(),
+        position_ly: [0.0; 3],
+        planets: vec![planet],
+        stars: vec![star("A", 1.0), star("B", 1.0), star("C", 1.0)],
+        barycentres: vec![
+            pair("AB", ["A", "B"], ab_au),
+            pair("ABC", ["AB", "C"], 400.0),
+        ],
+    })
 }
 
 /// One Sun-like star, `t`, keyed by its own ID.
 fn single() -> Field {
     let mut sun = star("A", 1.0);
     sun.id = "t".into();
-    Field::new(
-        StarSystem {
-            id: "t".into(),
-            name: "Single".into(),
-            position_ly: [0.0; 3],
-            planets: Vec::new(),
-            stars: vec![sun],
-            barycentres: Vec::new(),
-            page_stars: Vec::new(),
-        },
-        0,
-    )
+    Field::new(StarSystem {
+        id: "t".into(),
+        name: "Single".into(),
+        position_ly: [0.0; 3],
+        planets: Vec::new(),
+        stars: vec![sun],
+        barycentres: Vec::new(),
+    })
 }
 
 /// A ship at rest `away` from a target's centre at time zero, nose along
@@ -167,7 +157,7 @@ fn every_kind_of_body_has_a_standoff_between_its_surface_and_reach() {
     let system = field.target("t", 0.0).unwrap();
     assert_eq!(system.id, "t#ABC");
     assert_eq!(system.standoff().unwrap(), 4.0 * 400.0 * AU_METRES);
-    assert_eq!(system.system, voyage::page_star_id(field.system(), 0));
+    assert_eq!(system.system, field.system().id.clone());
     // A single star has no stable zone to stay inside.
     let alone = single().target("t", 0.0).unwrap();
     assert_eq!(alone.reach_m, Some(f64::INFINITY));
@@ -497,7 +487,7 @@ fn planet(
 /// an Earth `t/1` at 2 AU in line behind it, and an Earth `t/3` at 1 AU
 /// opposite.
 fn blocked() -> Field {
-    Field::new(blocked_system(), 0)
+    Field::new(blocked_system())
 }
 
 fn blocked_system() -> StarSystem {
@@ -515,7 +505,6 @@ fn blocked_system() -> StarSystem {
         ],
         stars: vec![sun],
         barycentres: Vec::new(),
-        page_stars: Vec::new(),
     }
 }
 
@@ -543,7 +532,7 @@ fn airy(
     .unwrap();
     planet.environment.as_mut().unwrap().atmosphere =
         Some(gas.to_data(gm, planet.radius_km * 1e3).unwrap());
-    Field::new(system, 0)
+    Field::new(system)
 }
 
 fn obstacle(field: &Field, id: &str) -> Obstacle {
@@ -630,7 +619,7 @@ fn unknown_air_a_start_inside_the_exclusion_or_an_unsafe_arrival_is_refused() {
     // Not generated is not airless.
     let mut system = blocked_system();
     system.planets[1].environment = None;
-    let unknown = Field::new(system, 0);
+    let unknown = Field::new(system);
     let craft = ship_at(
         centre(&unknown, "t/3") + DVec3::X * 1e9,
         centre(&unknown, "t/3"),

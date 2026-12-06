@@ -2,10 +2,10 @@
 //! the nearby body.
 use super::{
     camera::{CameraPose, CameraRig},
-    frames::{page_frame, page_origin_ly},
+    frames::{system_frame, system_origin_ly},
 };
 use crate::navigation::presentation::PresentationMode;
-use crate::{Clock, Navigation, Universe};
+use crate::{Clock, Navigation};
 use bevy::{
     math::{DQuat, DVec3},
     prelude::*,
@@ -17,7 +17,7 @@ use space_simulation::{
 };
 
 /// Beyond this camera range stars draw at their true separation. Planet
-/// visibility also depends on the actual size of the current page's system.
+/// visibility also depends on the actual size of the visited system.
 pub(super) const WIDE_METRES: f64 = 0.02 * LY_METRES;
 /// Free flight this close to a loaded star makes it the visited system.
 pub(super) const APPROACH_METRES: f64 = 0.02 * LY_METRES;
@@ -34,8 +34,8 @@ pub(super) const PLANET_MIN_RADII: f64 = 30.0;
 /// Within this range of its star the camera arrives at a system. Even unusually
 /// wide systems include their initial fitted range and an outer planet being
 /// followed. Small systems keep the original cutoff.
-pub(super) fn system_range(system: &StarSystem, page: u32) -> f64 {
-    let extent = space_simulation::system_extent_au(system, page);
+pub(super) fn system_range(system: &StarSystem) -> f64 {
+    let extent = space_simulation::system_extent_au(system);
     WIDE_METRES.max(4.0 * extent * space_simulation::AU_METRES)
 }
 
@@ -43,31 +43,22 @@ pub(super) fn system_range(system: &StarSystem, page: u32) -> f64 {
 /// and this is how far from its star, in metres, they can be. Elsewhere the
 /// star is a galactic point like any other, bound by the same magnitude limit,
 /// and the planets are hidden.
-pub fn body_range(nav: &Navigation, system: &StarSystem, pose: &CameraPose) -> Option<f64> {
-    nav.arrived
-        .then(|| LEAVE_FACTOR * system_range(system, pose.page))
+pub fn body_range(nav: &Navigation, system: &StarSystem) -> Option<f64> {
+    nav.arrived.then(|| LEAVE_FACTOR * system_range(system))
 }
 
 fn rebase(
     nav: &mut Navigation,
     rig: &CameraRig,
     displayed_eye: DVec3,
-    lists: &space_shared::Galaxy,
-    next: Option<crate::Visit>,
-    page: u32,
+    next: Option<StarSystem>,
     galactic_ly: DVec3,
 ) {
-    let old_tilt = nav
-        .system(lists)
-        .map_or(DQuat::IDENTITY, |s| page_frame(s, nav.frame_page(s)));
+    let old_tilt = nav.system().map_or(DQuat::IDENTITY, system_frame);
     let old_frame = rig.frame_ly;
-    let new_system = match &next {
-        Some(crate::Visit::List(index)) => lists.systems.get(*index),
-        Some(crate::Visit::Generated(system)) => Some(system.as_ref()),
-        None => None,
-    };
-    let new_tilt = new_system.map_or(DQuat::IDENTITY, |s| page_frame(s, page));
-    let new_frame = new_system.map_or(galactic_ly, |s| page_origin_ly(s, page));
+    let new_system = next.as_ref();
+    let new_tilt = new_system.map_or(DQuat::IDENTITY, system_frame);
+    let new_frame = new_system.map_or(galactic_ly, system_origin_ly);
     if new_system.is_none() {
         nav.galactic_origin_ly = galactic_ly;
     }
@@ -80,8 +71,7 @@ fn rebase(
     // offset slightly. Reconstruct the target from the eye, not vice versa.
     nav.target = new_eye - (nav.rotation * Vec3::Z).as_dvec3() * nav.distance;
     nav.eye = Some(new_eye);
-    nav.visit = next;
-    nav.page = page;
+    nav.visit = next.map(Box::new);
     nav.location_body = None;
     nav.following = false;
 }
@@ -104,7 +94,6 @@ pub(super) fn within(arrived: bool, distance: f64, range: f64) -> bool {
 pub fn locate(
     field: Res<crate::stars::stream::Starfield>,
     mut metrics: ResMut<crate::stars::stream::StreamMetrics>,
-    lists: Res<Universe>,
     rig: Res<CameraRig>,
     pose: Res<CameraPose>,
     fleet: Res<crate::craft::Fleet>,
@@ -112,12 +101,10 @@ pub fn locate(
 ) {
     let eye_ly = rig.galactic_ly(&pose);
     let arrived = nav.arrived;
-    // The constellation frames a whole list from afar, so it is never at a star.
     nav.arrived = rig.placed()
-        && nav.presentation_mode != PresentationMode::Constellation
-        && nav.system(&lists.0).is_some_and(|s| {
-            let distance = (page_origin_ly(s, nav.page) - eye_ly).length() * LY_METRES;
-            within(arrived, distance, system_range(s, nav.page))
+        && nav.system().is_some_and(|s| {
+            let distance = (system_origin_ly(s) - eye_ly).length() * LY_METRES;
+            within(arrived, distance, system_range(s))
         });
     let craft = nav
         .following
@@ -134,10 +121,10 @@ pub fn locate(
         return;
     }
     let following = craft.is_some();
-    if nav.system(&lists.0).is_some() {
+    if nav.system().is_some() {
         // Stay in the system's frame for now: the eye is near it.
         let galactic_ly = galactic_frame_ly(&nav, &fleet).unwrap_or(rig.frame_ly);
-        rebase(&mut nav, &rig, pose.eye, &lists.0, None, 0, galactic_ly);
+        rebase(&mut nav, &rig, pose.eye, None, galactic_ly);
         nav.following = following;
         // Let place_camera switch the displayed frame before another handoff.
         return;
@@ -152,23 +139,10 @@ pub fn locate(
     let position_ly = (DVec3::from_array(position_pc)
         - DVec3::from_array(GalaxyModel::milky_way().home_pc))
         * (PC_METRES / LY_METRES);
-    let (visit, page) =
-        if let Some((list, page)) = crate::navigation::galaxy_nav::mapped(&lists.0, &id) {
-            (crate::Visit::List(list), page)
-        } else if let Some(system) = crate::navigation::galaxy_nav::generated(&id, position_ly) {
-            (crate::Visit::Generated(Box::new(system)), 0)
-        } else {
-            return;
-        };
-    rebase(
-        &mut nav,
-        &rig,
-        pose.eye,
-        &lists.0,
-        Some(visit),
-        page,
-        DVec3::ZERO,
-    );
+    let Some(system) = crate::navigation::galaxy_nav::generated(&id, position_ly) else {
+        return;
+    };
+    rebase(&mut nav, &rig, pose.eye, Some(system), DVec3::ZERO);
     nav.following = following;
     nav.arrived = true;
 }
@@ -176,28 +150,22 @@ pub fn locate(
 /// Measure bodies after camera placement, so a followed planet and the eye
 /// use the same simulation instant even at very high time rates.
 pub fn locate_body(
-    lists: Res<Universe>,
     rig: Res<CameraRig>,
     pose: Res<CameraPose>,
     clock: Res<Clock>,
     mut field: Local<Option<space_simulation::craft::Field>>,
     mut nav: ResMut<Navigation>,
 ) {
-    let body = nav.location(&lists.0).and_then(|system| {
+    let body = nav.location().and_then(|system| {
         // Never cancel huge galactic coordinates for metre-scale measurements.
-        if rig.frame_ly != page_origin_ly(system, nav.page) {
+        if rig.frame_ly != system_origin_ly(system) {
             return None;
         }
-        let stale = field
-            .as_ref()
-            .is_none_or(|f| f.system() != system || f.page() != nav.page);
-        if stale || lists.is_changed() {
-            *field = Some(space_simulation::craft::Field::new(
-                system.clone(),
-                nav.page,
-            ));
+        let stale = field.as_ref().is_none_or(|f| f.system() != system);
+        if stale {
+            *field = Some(space_simulation::craft::Field::new(system.clone()));
         }
-        let eye = page_frame(system, nav.page).inverse() * pose.eye;
+        let eye = system_frame(system).inverse() * pose.eye;
         nearby_body(
             field.as_ref()?,
             eye,
@@ -251,7 +219,6 @@ pub(super) fn open_space_frame_ly(nav: &Navigation, rig: &CameraRig) -> DVec3 {
 /// else nothing, staying in its system's or galactic frame. Only the
 /// camera's position decides, not selection.
 pub fn locate_anchor(
-    lists: Res<Universe>,
     rig: Res<CameraRig>,
     pose: Res<CameraPose>,
     clock: Res<Clock>,
@@ -259,7 +226,7 @@ pub fn locate_anchor(
     mut nav: ResMut<Navigation>,
 ) {
     let anchor = if nav.presentation_mode == PresentationMode::Simulation && rig.placed() {
-        nearest_anchor(&nav, &lists.0, &rig, &pose, &fleet, clock.0.seconds)
+        nearest_anchor(&nav, &rig, &pose, &fleet, clock.0.seconds)
     } else {
         None
     };
@@ -268,14 +235,13 @@ pub fn locate_anchor(
 
 fn nearest_anchor(
     nav: &Navigation,
-    lists: &space_shared::Galaxy,
     rig: &CameraRig,
     pose: &CameraPose,
     fleet: &crate::craft::Fleet,
     seconds: f64,
 ) -> Option<crate::Anchor> {
-    let system = nav.system(lists);
-    let tilt = system.map_or(DQuat::IDENTITY, |s| page_frame(s, pose.page));
+    let system = nav.system();
+    let tilt = system.map_or(DQuat::IDENTITY, system_frame);
     let eye = tilt.inverse() * pose.eye;
     let range = |anchor: crate::Anchor, neighbourhood: f64| {
         if nav.anchor.as_ref() == Some(&anchor) {
@@ -305,7 +271,7 @@ fn nearest_anchor(
 /// Hill sphere, or `PLANET_MIN_RADII` if larger, else the innermost star or
 /// pair whose stable zone holds it, each kept until `SWITCH_MARGIN` past it.
 /// The whole system is `None`. No visual exaggeration, selection or
-/// following is involved. Table/constellation are not physical.
+/// following is involved. The table is not physical.
 pub(super) fn nearby_body(
     field: &space_simulation::craft::Field,
     eye: DVec3,
@@ -318,5 +284,5 @@ pub(super) fn nearby_body(
     }
     let body =
         field.select_reference_floored(previous, eye.to_array(), seconds, PLANET_MIN_RADII)?;
-    (field.system().root(field.page()) != Some(body.id.as_str())).then_some(body.id)
+    (field.system().root() != Some(body.id.as_str())).then_some(body.id)
 }

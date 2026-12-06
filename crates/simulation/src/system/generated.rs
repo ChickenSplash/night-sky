@@ -1,5 +1,5 @@
-//! Task-free wire systems shared by the client and background body loaders.
-use space_shared::{PageStar, StarSystem};
+//! Wire systems shared by the client and background body loaders.
+use space_shared::StarSystem;
 
 /// Every planet carries its final result: generation reads its structure
 /// from the embedded table, and nothing replaces it later.
@@ -10,7 +10,7 @@ pub fn generated_system(id: &str, position_ly: [f64; 3]) -> Option<StarSystem> {
         .into_iter()
         .map(|hosted| {
             let designation = crate::galaxy::cells::planet_designation(&hosted.host, hosted.index);
-            super::physical::export_planet(hosted, 0, designation, None)
+            super::physical::export_planet(hosted, designation)
         })
         .collect();
     Some(StarSystem {
@@ -20,10 +20,5 @@ pub fn generated_system(id: &str, position_ly: [f64; 3]) -> Option<StarSystem> {
         planets,
         stars: bodies.stars,
         barycentres: bodies.barycentres,
-        page_stars: vec![PageStar {
-            page: 0,
-            id: id.to_owned(),
-            position_ly,
-        }],
     })
 }

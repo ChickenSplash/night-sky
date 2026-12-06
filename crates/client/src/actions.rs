@@ -1,7 +1,7 @@
 //! Every panel action goes through `UiCommand`, whether it comes from egui or a
-//! developer API command. Lists and tasks are named by ID, so a
-//! data refresh that reorders them cannot redirect a click.
-use crate::{Clock, Navigation, Selection, Universe, navigation::presentation::PresentationMode};
+//! developer API command. Stars, planets and craft are named by ID, so a
+//! refresh that reorders them cannot redirect a click.
+use crate::{Clock, Navigation, Selection, navigation::presentation::PresentationMode};
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -20,28 +20,12 @@ pub enum UiCommand {
     SelectBarycentre {
         id: String,
     },
-    /// Open a list's constellation from any view.
-    Jump {
-        list: String,
-    },
-    /// Fly to a task's page in its list and select it.
-    FindTask {
-        list: String,
-        task: String,
-    },
     /// Select any planet by stable ID without moving the camera or visiting.
     Inspect {
         planet: String,
     },
     /// Select the galaxy without moving the camera.
     SelectGalaxy,
-    /// Select a list without opening it or moving the camera.
-    SelectList {
-        id: String,
-    },
-    ShowPage {
-        page: u32,
-    },
     SetPresentationMode {
         presentation_mode: PresentationMode,
     },
@@ -269,30 +253,20 @@ impl UiCommand {
     /// Keep in step with the conditions in `apply`.
     pub fn check(
         &self,
-        galaxy: &space_shared::Galaxy,
         nav: &Navigation,
         field: &crate::stars::stream::Starfield,
         fleet: &crate::craft::Fleet,
     ) -> Result<(), String> {
-        let list = |id: &str| {
-            galaxy
-                .systems
-                .iter()
-                .position(|s| s.id == id)
-                .ok_or_else(|| format!("Unknown list `{id}`. Lists are under `state lists`."))
-        };
         let planet = |id: &str| {
-            crate::navigation::objects::planet(galaxy, id)
+            crate::navigation::objects::planet(id)
                 .map(|_| ())
                 .ok_or_else(|| format!("Unknown planet `{id}`. Planet IDs are `<star>/<n>`."))
         };
         let star = |id: &str| {
-            if crate::navigation::galaxy_nav::reachable(nav, galaxy, field, id) {
+            if crate::navigation::galaxy_nav::reachable(nav, field, id) {
                 Ok(())
             } else {
-                Err(format!(
-                    "Star `{id}` is not loaded, visited or a list's system"
-                ))
+                Err(format!("Star `{id}` is not loaded, visited or charted"))
             }
         };
         let craft = |id: &str| {
@@ -301,61 +275,37 @@ impl UiCommand {
                 .ok_or_else(|| format!("No craft `{id}`. Craft are under `state craft`."))
         };
         let visiting = || {
-            nav.system(galaxy)
+            nav.system()
                 .ok_or_else(|| "No system is visited. Visit a star first.".to_owned())
         };
         match self {
             UiCommand::PickStar { id } => {
                 if nav.selected_star().is_some_and(|star| star.id == *id)
                     || crate::navigation::galaxy_nav::picked_id(field, id).is_some()
-                    || crate::navigation::galaxy_nav::mapped(galaxy, id).is_some()
                 {
                     Ok(())
                 } else {
-                    Err(format!("Star `{id}` is not loaded or a list's system"))
+                    Err(format!("Star `{id}` is not loaded"))
                 }
             }
             UiCommand::SelectStar { id } => {
-                crate::navigation::galaxy_nav::selectable_star(nav, galaxy, field, id)
+                crate::navigation::galaxy_nav::selectable_star(nav, field, id)
                     .map(|_| ())
-                    .ok_or_else(|| {
-                        format!("Star `{id}` is not loaded, visited, mapped or found by search")
-                    })
+                    .ok_or_else(|| format!("Star `{id}` is not loaded, visited or found by search"))
             }
             UiCommand::SelectBarycentre { id } => nav
-                .system(galaxy)
+                .system()
                 .and_then(|system| system.barycentre(id))
                 .map(|_| ())
                 .ok_or_else(|| format!("The visited system has no barycentre `{id}`")),
-            UiCommand::Jump { list: id } => list(id).map(|_| ()),
-            UiCommand::FindTask { list: id, task } => {
-                let index = list(id)?;
-                galaxy.systems[index]
-                    .task_planet(task)
-                    .map(|_| ())
-                    .ok_or_else(|| format!("List `{id}` has no task `{task}`"))
-            }
             UiCommand::Inspect { planet: id } => planet(id),
             UiCommand::SelectGalaxy => Ok(()),
-            UiCommand::SelectList { id } => list(id).map(|_| ()),
-            UiCommand::ShowPage { page } => {
-                let system = visiting()?;
-                if system.pages().contains(page) {
-                    Ok(())
-                } else {
-                    Err(format!(
-                        "`{}` has no page {page}; it has {:?}",
-                        system.name,
-                        system.pages()
-                    ))
-                }
-            }
             UiCommand::SetPresentationMode { .. } => visiting().map(|_| ()),
             UiCommand::VisitStar { id, .. } => star(id),
             UiCommand::FlyToPlanet { planet: id } => {
                 planet(id)?;
                 let local = nav
-                    .system(galaxy)
+                    .system()
                     .is_some_and(|system| system.planets.iter().any(|body| body.id == *id));
                 match crate::navigation::objects::parent_star(id) {
                     _ if local => Ok(()),
@@ -364,8 +314,8 @@ impl UiCommand {
                 }
             }
             UiCommand::Follow => {
-                if nav.selected_planet(galaxy).is_some()
-                    || crate::craft::followed(nav, galaxy, fleet, 0.0).is_some()
+                if nav.selected_planet().is_some()
+                    || crate::craft::followed(nav, fleet, 0.0).is_some()
                 {
                     Ok(())
                 } else {
@@ -374,10 +324,10 @@ impl UiCommand {
             }
             UiCommand::SpawnShip { body, .. } => {
                 self.check_values()?;
-                let body = spawn_body(body.as_deref(), nav, galaxy).ok_or_else(|| {
+                let body = spawn_body(body.as_deref(), nav).ok_or_else(|| {
                     "Give a body, or select one or visit a system first".to_owned()
                 })?;
-                crate::craft::locate_body(galaxy, nav, field, &body).map(|_| ())
+                crate::craft::locate_body(nav, field, &body).map(|_| ())
             }
             UiCommand::DespawnCraft { id } => match id {
                 Some(id) => craft(id).map(|_| ()),
@@ -434,11 +384,7 @@ fn steer_steps(
 
 /// The body a ship spawns at: the one given, else the selected planet or
 /// star, else the planet the camera is at, else the visited system.
-fn spawn_body(
-    body: Option<&str>,
-    nav: &Navigation,
-    galaxy: &space_shared::Galaxy,
-) -> Option<String> {
+fn spawn_body(body: Option<&str>, nav: &Navigation) -> Option<String> {
     if let Some(body) = body {
         return Some(body.to_owned());
     }
@@ -448,10 +394,9 @@ fn spawn_body(
         Some(Selection::Barycentre(id)) => return Some(id.clone()),
         _ => {}
     }
-    nav.location_body.clone().or_else(|| {
-        nav.system(galaxy)
-            .map(|system| crate::navigation::objects::star_id(system, nav.page))
-    })
+    nav.location_body
+        .clone()
+        .or_else(|| nav.system().map(|system| system.id.clone()))
 }
 
 /// The craft a thrust command steers: the one named, else the selected
@@ -479,7 +424,6 @@ fn view_galaxy(nav: &mut Navigation) {
     let home = DVec3::from_array(GalaxyModel::milky_way().home_pc);
     let eye = DVec3::new(0.0, 38000.0, 0.0);
     nav.leave_for_home_frame();
-    nav.page = 0;
     nav.selection = None;
     nav.following = false;
     nav.presentation_mode = PresentationMode::Simulation;
@@ -494,12 +438,10 @@ fn view_galaxy(nav: &mut Navigation) {
     nav.set_fov(50.0);
     nav.realistic = true;
     nav.fly = true;
-    nav.notice.clear();
 }
 
 pub fn apply(
     mut commands: MessageReader<UiCommand>,
-    universe: Res<Universe>,
     mut nav: ResMut<Navigation>,
     mut clock: ResMut<Clock>,
     field: Res<crate::stars::stream::Starfield>,
@@ -509,65 +451,35 @@ pub fn apply(
     ),
     mut fleet: ResMut<crate::craft::Fleet>,
 ) {
-    let galaxy = &universe.0;
-    let list = |id: &str| galaxy.systems.iter().position(|s| s.id == id);
     let mut queue: std::collections::VecDeque<_> = commands.read().cloned().collect();
     while let Some(command) = queue.pop_front() {
         match &command {
             UiCommand::PickStar { id } => {
                 if nav.selected_star().is_some_and(|star| star.id == *id) {
-                    crate::navigation::galaxy_nav::visit_selected(&mut nav, galaxy);
-                } else if let Some(star) = crate::navigation::galaxy_nav::picked_id(&field, id)
-                    .or_else(|| {
-                        // A list's stars are known without streaming them.
-                        crate::navigation::galaxy_nav::mapped(galaxy, id).and_then(
-                            |(list, page)| {
-                                crate::navigation::galaxy_nav::page_pick(
-                                    &galaxy.systems[list],
-                                    page,
-                                )
-                            },
-                        )
-                    })
-                {
+                    crate::navigation::galaxy_nav::visit_selected(&mut nav);
+                } else if let Some(star) = crate::navigation::galaxy_nav::picked_id(&field, id) {
                     nav.select(Some(Selection::Star(star)));
                 }
             }
             UiCommand::SelectStar { id } => {
-                if let Some(star) =
-                    crate::navigation::galaxy_nav::selectable_star(&nav, galaxy, &field, id)
+                if let Some(star) = crate::navigation::galaxy_nav::selectable_star(&nav, &field, id)
                 {
                     nav.select(Some(Selection::Star(star)));
                 }
             }
             UiCommand::SelectBarycentre { id } => {
                 if nav
-                    .system(galaxy)
+                    .system()
                     .is_some_and(|system| system.barycentre(id).is_some())
                 {
                     nav.select(Some(Selection::Barycentre(id.clone())));
                 }
             }
-            UiCommand::Jump { list: id } => {
-                if let Some(index) = list(id) {
-                    nav.select_list(index, galaxy);
-                }
-            }
-            UiCommand::FindTask { list: id, task } => {
-                if let Some(index) = list(id)
-                    && let Some(planet) = galaxy.systems[index].task_planet(task)
-                {
-                    nav.select_task(index, planet, galaxy);
-                }
-            }
             UiCommand::Inspect { planet } => {
-                if crate::navigation::objects::planet(galaxy, planet).is_some() {
-                    let local = nav.system(galaxy).is_some_and(|system| {
-                        system
-                            .planets
-                            .iter()
-                            .any(|body| body.id == *planet && body.page() == nav.page)
-                    });
+                if crate::navigation::objects::planet(planet).is_some() {
+                    let local = nav
+                        .system()
+                        .is_some_and(|system| system.planets.iter().any(|body| body.id == *planet));
                     nav.select(Some(Selection::Planet(planet.clone())));
                     if !local {
                         nav.following = false;
@@ -575,51 +487,34 @@ pub fn apply(
                 }
             }
             UiCommand::SelectGalaxy => nav.select(Some(Selection::Galaxy)),
-            UiCommand::SelectList { id } => {
-                if list(id).is_some() {
-                    nav.select(Some(Selection::List(id.clone())));
-                }
-            }
-            UiCommand::ShowPage { page } => nav.show_page(*page, galaxy),
-            UiCommand::SetPresentationMode { presentation_mode } => {
-                nav.preset(*presentation_mode, galaxy)
-            }
+            UiCommand::SetPresentationMode { presentation_mode } => nav.preset(*presentation_mode),
             UiCommand::VisitStar {
                 id,
                 presentation_mode,
             } => {
-                if crate::navigation::galaxy_nav::visit_star(&mut nav, galaxy, &field, id)
+                if crate::navigation::galaxy_nav::visit_star(&mut nav, &field, id)
                     && *presentation_mode != PresentationMode::Simulation
                 {
-                    nav.preset(*presentation_mode, galaxy);
-                    if *presentation_mode == PresentationMode::Constellation {
-                        let star = nav.system(galaxy).and_then(|system| {
-                            crate::navigation::galaxy_nav::page_pick(system, nav.page)
-                        });
-                        nav.select(star.map(Selection::Star));
-                    }
+                    nav.preset(*presentation_mode);
                 }
             }
             UiCommand::FlyToPlanet { planet } => {
                 let local = nav
-                    .system(galaxy)
+                    .system()
                     .is_some_and(|system| system.planets.iter().any(|body| body.id == *planet));
-                if crate::navigation::objects::planet(galaxy, planet).is_some()
+                if crate::navigation::objects::planet(planet).is_some()
                     && let Some(star) = crate::navigation::objects::parent_star(planet)
-                    && (local
-                        || crate::navigation::galaxy_nav::visit_star(
-                            &mut nav, galaxy, &field, star,
-                        ))
+                    && (local || crate::navigation::galaxy_nav::visit_star(&mut nav, &field, star))
                 {
                     nav.select(Some(Selection::Planet(planet.clone())));
-                    nav.focus_selected(galaxy);
+                    nav.focus_selected();
                 }
             }
             UiCommand::Follow => {
-                if crate::craft::followed(&nav, galaxy, &fleet, clock.0.seconds).is_some() {
+                if crate::craft::followed(&nav, &fleet, clock.0.seconds).is_some() {
                     nav.follow_craft();
                 } else {
-                    nav.focus_selected(galaxy);
+                    nav.focus_selected();
                 }
             }
             UiCommand::SpawnShip {
@@ -635,12 +530,12 @@ pub fn apply(
                     }
                     _ => crate::craft::Launch::Circular,
                 };
-                let spawned = spawn_body(body.as_deref(), &nav, galaxy)
+                let spawned = spawn_body(body.as_deref(), &nav)
                     .ok_or_else(|| "nothing to spawn at".to_owned())
-                    .and_then(|body| crate::craft::locate_body(galaxy, &nav, &field, &body))
-                    .and_then(|(system, page, body)| {
+                    .and_then(|body| crate::craft::locate_body(&nav, &field, &body))
+                    .and_then(|(system, body)| {
                         let altitude = altitude_km * 1_000.0;
-                        fleet.spawn(system, page, &body, altitude, launch, clock.0.seconds)
+                        fleet.spawn(system, &body, altitude, launch, clock.0.seconds)
                     });
                 match spawned {
                     Ok(id) => nav.select(Some(Selection::Craft(id))),
@@ -697,10 +592,7 @@ pub fn apply(
                     if live.star().is_empty() {
                         nav.visit = None;
                     } else {
-                        nav.visit = Some(crate::Visit::Generated(Box::new(
-                            live.field.system().clone(),
-                        )));
-                        nav.page = live.field.page();
+                        nav.visit = Some(Box::new(live.field.system().clone()));
                     }
                     nav.select(Some(Selection::Craft(id.clone())));
                     nav.follow_craft();
@@ -708,12 +600,12 @@ pub fn apply(
             }
             UiCommand::Up => {
                 if nav.following
-                    && (nav.selected_planet(galaxy).is_some() || nav.selected_craft().is_some())
+                    && (nav.selected_planet().is_some() || nav.selected_craft().is_some())
                 {
-                    nav.frame(galaxy);
+                    nav.frame();
                 } else if nav.selection.is_some() {
                     nav.select(None);
-                } else if let Some(next) = crate::ui::breadcrumb::up(&nav, galaxy) {
+                } else if let Some(next) = crate::ui::breadcrumb::up(&nav) {
                     queue.push_front(next);
                 }
             }

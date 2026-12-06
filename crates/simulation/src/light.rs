@@ -192,7 +192,6 @@ mod tests {
     fn sun() -> Star {
         Star {
             id: "sun".into(),
-            page: 0,
             spectral: "G2 V".into(),
             kind: "Yellow dwarf".into(),
             mass_solar: 1.0,

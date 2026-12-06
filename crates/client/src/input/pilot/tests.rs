@@ -18,15 +18,12 @@ fn actions(keys: &[KeyCode]) -> Actions {
 }
 
 fn ship() -> (Fleet, String) {
-    let galaxy = space_simulation::demo_galaxy();
-    let system = galaxy.systems[0].clone();
-    let page = system.first_page();
-    let planet = system.on_page(page).next().unwrap().id.clone();
+    let system = space_simulation::fixtures::airless();
+    let planet = system.planets.first().unwrap().id.clone();
     let mut fleet = Fleet::default();
     let id = fleet
         .spawn(
             system,
-            page,
             &planet,
             400_000.0,
             crate::craft::Launch::Circular,

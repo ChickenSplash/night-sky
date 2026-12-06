@@ -98,8 +98,7 @@ drag previews the value and applies it on release (`SetMagnitude`,
 The upload filter, shader cutoff, rebuild distance, star picking and glow's
 unresolved light table all follow the limit. Fainter stars move into the glow,
 leaving the total light unchanged in the model. Each magnitude fainter draws
-about four times the stars. This setting is not persisted; page-star assignment
-still uses `VISIBLE_MAGNITUDE`. See [galactic rendering](galactic-rendering.md).
+about four times the stars. This setting is not persisted. See [galactic rendering](galactic-rendering.md).
 
 ## Spatial indexing
 

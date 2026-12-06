@@ -6,46 +6,34 @@ use space_simulation::{
     galaxy::population::TIERS,
 };
 
-fn galaxy() -> Galaxy {
-    space_simulation::demo_galaxy()
-}
-
 fn live() -> Live {
-    let system = galaxy().systems[0].clone();
-    let page = system.first_page();
-    let body = system.on_page(page).next().unwrap().id.clone();
+    let system = space_simulation::fixtures::single();
+    let body = system.planets.first().unwrap().id.clone();
     let mut fleet = Fleet::default();
     fleet
-        .spawn(system, page, &body, 400_000.0, Launch::Circular, 0.0)
+        .spawn(system, &body, 400_000.0, Launch::Circular, 0.0)
         .unwrap();
     fleet.craft.remove(0)
 }
 
 /// Step as the frame update does, until the craft reaches `until`.
 fn catch_up(live: &mut Live, charts: &mut Charts, until: f64) {
-    let galaxy = galaxy();
     while live.craft.seconds() < until {
-        live.catch_up(charts, &galaxy, until, &mut 0.0);
+        live.catch_up(charts, until, &mut 0.0);
         assert!(live.waiting.is_none(), "{}", live.arrival_status());
     }
 }
 
-/// A generated star near home that no demo page is assigned to.
+/// A generated star near home.
 fn uncharted_star() -> CellStar {
     let home = GalaxyModel::milky_way().home_pc;
-    let galaxy = galaxy();
     let mut sky = Sky::default();
     (0..TIERS)
         .rev()
         .filter_map(|level| Cell::containing(level, home))
         .flat_map(|cell| (0..4).map(move |i| (cell, i)))
-        .find_map(|(cell, i)| {
-            let star = sky.cell_star_at(cell, i)?;
-            crate::navigation::objects::known_system(&galaxy, &star.id)
-                .is_none()
-                .then_some(star)
-        })
-        .expect("an uncharted star")
+        .find_map(|(cell, i)| sky.cell_star_at(cell, i))
+        .expect("a star near home")
 }
 
 /// A craft in galactic space at rest, this far from a star.
@@ -197,7 +185,6 @@ fn an_unfollowed_ship_enters_an_uncharted_system_without_streamed_stars() {
 fn background_loading_holds_the_clock_and_never_changes_the_path() {
     let star = uncharted_star();
     let offset = [300.0 * space_simulation::AU_METRES, 0.0, 0.0];
-    let galaxy = galaxy();
     let mut prompt = beside(&star, offset);
     let mut slow = beside(&star, offset);
     let mut charts = Charts::default();
@@ -209,8 +196,8 @@ fn background_loading_holds_the_clock_and_never_changes_the_path() {
     catch_up(&mut prompt, &mut charts, until);
     let mut waited = 0;
     for _ in 0..20_000 {
-        background.poll(&galaxy);
-        slow.catch_up(&mut background, &galaxy, until, &mut 0.0);
+        background.poll();
+        slow.catch_up(&mut background, until, &mut 0.0);
         background.dispatch();
         if slow.craft.seconds() >= until {
             break;
@@ -222,25 +209,6 @@ fn background_loading_holds_the_clock_and_never_changes_the_path() {
     assert!(background.error().is_none(), "{:?}", background.error());
     assert_eq!(slow.craft, prompt.craft);
     assert!(!slow.voyage.in_galaxy());
-}
-
-#[test]
-fn list_pages_take_the_place_of_their_generated_systems() {
-    let galaxy = galaxy();
-    let list = &galaxy.systems[0];
-    let page = list.first_page();
-    let page_star = list.page_star(page).expect("a mapped demo page");
-    let candidate = Candidate {
-        id: page_star.id.clone(),
-        position_pc: [1.0, 2.0, 3.0],
-        reach_pc: 1.0,
-    };
-    let mut charts = Charts::default();
-    assert!(charts.offer(&Wait::System(candidate), &galaxy));
-    let arrival = charts.arrival(&page_star.id).unwrap();
-    assert_eq!(arrival.field.system().id, list.id);
-    assert_eq!(arrival.field.page(), page);
-    assert_eq!(arrival.origin_pc, [1.0, 2.0, 3.0]);
 }
 
 #[test]
@@ -268,7 +236,7 @@ fn a_spawned_ship_is_anchored_where_arrival_would_put_it() {
     let system = space_simulation::generated_system(&star.id, [0.0; 3]).unwrap();
     let mut fleet = Fleet::default();
     fleet
-        .spawn(system, 0, &star.id, 1e9, Launch::Circular, 12.34)
+        .spawn(system, &star.id, 1e9, Launch::Circular, 12.34)
         .unwrap();
     let live = &fleet.craft[0];
     assert_eq!(live.origin_pc, star.position_pc);
@@ -284,9 +252,8 @@ fn a_spawned_ship_is_anchored_where_arrival_would_put_it() {
 }
 
 #[test]
-fn server_library_and_client_charts_give_identical_list_arrivals() {
+fn server_library_and_client_charts_give_identical_arrivals() {
     use space_simulation::craft::voyage::Library;
-    let galaxy = galaxy();
     let mut live = live();
     live.craft.frame = Frame::Galaxy {
         origin_pc: live.origin_pc,
@@ -298,16 +265,19 @@ fn server_library_and_client_charts_give_identical_list_arrivals() {
     live.craft.place(state, 0);
     live.previous = state;
     let mut server = live.voyage.clone();
-    let mut library = Library::new(galaxy.clone());
+    let mut library = Library::default();
     let mut charts = Charts::default();
     for tick in 1..=40 {
         library.step(&mut server);
-        live.catch_up(&mut charts, &galaxy, tick_seconds(tick), &mut 0.0);
+        live.catch_up(&mut charts, tick_seconds(tick), &mut 0.0);
         assert!(live.waiting.is_none());
         assert_eq!(live.craft, server.craft);
         assert_eq!(live.origin_pc, server.origin_pc);
         assert_eq!(live.field.system(), server.field.system());
     }
     assert!(!server.in_galaxy());
-    assert_eq!(server.field.system().id, galaxy.systems[0].id);
+    assert_eq!(
+        server.field.system().id,
+        space_simulation::fixtures::single().id
+    );
 }

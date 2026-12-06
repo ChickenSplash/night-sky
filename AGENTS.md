@@ -3,7 +3,6 @@
 A procedural space simulator at real distances and physical planet radii.
 Native Linux is the only client target: a Bevy/egui client on Vulkan.
 The browser/WASM build was dropped (tag `web-final`); see [the plan](docs/plans/native-only.md).
-Lists and tasks are an optional information overlay, currently demo-only.
 External integrations are optional extensions, not part of the simulator core.
 Repository: `ChickenSplash/night-sky`.
 
@@ -31,7 +30,7 @@ for implementation details.
 | Orbital motion, units and clock | Simulation `orbit/`, `units.rs`, `clock.rs` | [Orbits](docs/simulation/orbits.md) |
 | Craft model, gravity, integration and live craft | `crates/simulation/src/craft.rs`, client `craft.rs` | [Craft](docs/simulation/craft.md) |
 | Object registry, queries and search | `crates/simulation/src/search`, client `search/` | [Search](docs/simulation/search.md) |
-| Lists, pages, tasks and wire models | `crates/shared`, simulation `system/overlay.rs`, `system/demo.rs` and client | [Information overlay](docs/shared/information-overlay.md) |
+| Wire models and test fixtures | `crates/shared`, simulation `system/generated.rs`, `fixtures.rs` | [Planetary systems](docs/simulation/planetary-systems.md), [development](docs/development.md#checks) |
 | Visits, selection, camera and presentation | Client `navigation/`, `scene/` | [Navigation](docs/client/navigation.md) |
 | Visible-star loading and spatial queries | Client `stars/stream/`, simulation `galaxy/` | [Streaming](docs/client/streaming.md) |
 | Total labelled fallback structure and the embedded table of layered radii it reads | Simulation `system/structure/{prototype,fallback,table}.rs`, `structure/table/build.rs`, `resources/structure-table.bin`, `scripts/prepare-structure-table.sh`, `system/physical/layered.rs` | [Fallback structure](docs/simulation/planet-composition.md#fallback-structure), [structure table](docs/simulation/planet-composition.md#structure-table) |
@@ -41,7 +40,7 @@ for implementation details.
 | HUD, breadcrumbs, inspector and panels | Client `ui/` | [Interface](docs/client/ui/interface.md), [controls](docs/client/controls.md), [browser](docs/client/ui/browser.md) |
 | Reusable widgets, themes and interaction | Client `ui/kit/`, `ui/terminal.rs` | [UI kit](docs/client/ui/kit.md) |
 | Debug console, snapshots, API and CLI | Client `devtools/`, `scripts/ns`, `scripts/ns-tui` | [Diagnostics](docs/client/devtools.md), [developer API](docs/client/developer-api.md), [benchmarks](docs/client/benchmarks.md) |
-| Demo backend and web serving | `crates/server` | [Backend](docs/server/backend.md) |
+| Server shell for future multiplayer | `crates/server` | [Server shell](docs/server/backend.md) |
 | Builds, tests, logs and file moves | Workspace and `scripts/` | [Development](docs/development.md) |
 
 Client paths without a repository prefix are relative to `crates/client/src/`.

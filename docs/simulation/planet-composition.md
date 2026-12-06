@@ -93,7 +93,7 @@ wire paths as `Planet::initial_result`, and every live field is projected from i
 Synchronous revision keys use exact input bit patterns for body identity, source,
 retained and escaped inventories, bolometric/loss forcing, albedo, age and the
 XUV history (saturated flux and saturation age). They
-exclude task/page metadata and the mutable atmosphere reservoir split. The model
+exclude display metadata and the mutable atmosphere reservoir split. The model
 key is caller-maintained and must change with generation/retention/fallback
 prescriptions. The current generation key is
 `generation_physics_v5:structure_table_v4:surface_decision_v2`, covering the
@@ -2919,7 +2919,7 @@ Free spins are limited using the physical inertia factor and the 0.2 flattening
 cap; locked states keep their orbital period and cap the shape instead.
 
 `Planet::inertia_factor` is optional for legacy compatibility, transported early
-on both generated and task-overlay paths. Values in the Darwin-Radau domain
+by the one wire conversion. Values in the Darwin-Radau domain
 `(0, 2/3]` override all class strings in `planet_shape`, so shape uses the same
 factor that limited spin. Missing or malformed factors use a neutral response
 of 0.33, never a display-class heuristic, including older records without composition.
@@ -2936,8 +2936,8 @@ repeats no stellar heating, retention, structure or partition solve. A
 pressure-only label edit is rejected because the atmosphere must pass the
 result's optical adapter.
 
-Generated systems and task overlays use one conversion. Their physical records
-must match for the same body ID; task metadata never alters them. New reflectance
+Every generated system uses one conversion, so physical records match for
+the same body ID. New reflectance
 uses retained water/metal and H₂/He continuously, not classification. See the
 [rendering guide](../client/rendering.md#planet-reflectance-and-phase) for this
 unresolved appearance proxy. Old records keep isolated class-based reflectance

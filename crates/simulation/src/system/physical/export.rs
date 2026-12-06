@@ -1,19 +1,13 @@
-//! One projection boundary for natural systems and optional task overlays.
+//! One projection boundary from generated bodies to wire planets.
 use crate::star::multiple::Hosted;
-use space_shared::{Planet, Task};
+use space_shared::Planet;
 
 /// Every live projection comes from the body's one result; `validate` checks
 /// that the exported record still agrees with it.
-pub(crate) fn export_planet(
-    hosted: Hosted,
-    page: u32,
-    designation: String,
-    task: Option<Task>,
-) -> Planet {
+pub(crate) fn export_planet(hosted: Hosted, designation: String) -> Planet {
     let planet = Planet {
         id: hosted.id(),
         designation,
-        page,
         orbit_index: hosted.index as u32,
         host: hosted.host,
         orbit: hosted.body.orbit,
@@ -30,7 +24,6 @@ pub(crate) fn export_planet(
             formed_au: hosted.body.formation_distance_au,
             mergers: u32::from(hosted.body.mergers),
         }),
-        task,
     };
     if let Err(error) = super::validate(&planet) {
         panic!("{}: generated live projection: {error}", planet.id);

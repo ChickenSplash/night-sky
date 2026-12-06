@@ -1,21 +1,19 @@
 # Navigation, selection and camera frames
 
-Physical location, the open list, selection and presentation are
+Physical location, the visited system, selection and presentation are
 separate concepts. The inspector follows selection, or location when nothing is selected.
-See [controls](controls.md) for user actions,
-[the scene interface](ui/interface.md) for breadcrumbs and inspection, and
-[the information overlay](../shared/information-overlay.md) for list pages.
+See [controls](controls.md) for user actions and
+[the scene interface](ui/interface.md) for breadcrumbs and inspection.
 Client paths below are relative to `crates/client/src/` unless prefixed with `crates/`.
 
 ## Visits and presentation
 
-- There is one mode: the streamed galaxy. List pages are ordinary cell stars,
-  drawn and picked like any other, with no markers of their own until their
-  system is loaded (see Selection and picking).
+- There is one mode: the streamed galaxy. Every star is a cell star, drawn
+  and picked like any other, with no markers of its own until its system is
+  loaded (see Selection and picking).
 - `Navigation::visit` (`navigation.rs`) is the system the camera is anchored to
-  (at, flying to, or showing as a constellation): `Visit::List` (a list index,
-  at `Navigation::page`) or `Visit::Generated` (task-free planets built from
-  the star's ID, never added to the lists' `Universe`). `None` is open space,
+  (at, or flying to): one generated `StarSystem`, built from the star's ID
+  and set by `Navigation::arrive`. `None` is open space,
   in galactic axes relative to `Navigation::galactic_origin_ly`. A visit
   moves the camera frame to its star in f64, and the same `Flight` shifts the
   displayed pose.
@@ -26,30 +24,27 @@ Client paths below are relative to `crates/client/src/` unless prefixed with `cr
   (`REANCHOR_METRES`). Commands that place the camera relative to home
   reset it with `Navigation::leave_for_home_frame`.
 - `navigation/presentation.rs` owns `PresentationMode`: `Simulation` (simulated orbital
-  positions), `Table` (comparison row), and `Constellation` (connected stars).
+  positions) and `Table` (comparison row).
   They work on any visited system. `Navigation::presentation_mode` describes
   presentation, not tracking or free flight. Switching presets also sets framing.
-- The terminal command is `set_presentation_mode simulation|table|constellation`;
+- The terminal command is `set_presentation_mode simulation|table`;
   JSON uses `type: "set_presentation_mode"` and `presentation_mode`, also the
   browser state key. Camera views and physical `Orbit` elements keep their names.
-- Table layout is presentation-only and keeps physical radii. Constellation
-  view keeps the current page's frame, fits page stars from the current angle,
-  and draws links without moving stars. Simulation continues in every mode.
+- Table layout is presentation-only and keeps physical radii. Simulation
+  continues in every mode.
 
 ## Physical arrival and departure
 
-- `Navigation::location` (the visit while `Navigation::arrived`) is physical;
-  `Navigation::list` is the open list (a `Visit::List`, kept in constellation view).
+- `Navigation::location` (the visit while `Navigation::arrived`) is physical.
   `scene::locate` (`scene/location.rs`) sets `arrived` every frame: within
-  `system_range` of the page star (0.02 ly, or 4 times the system's extent,
+  `system_range` of the star (0.02 ly, or 4 times the system's extent,
   `system_extent_au`, stars and planets, if wider) it arrives, and it leaves
   beyond `LEAVE_FACTOR` (2) times that.
-- Constellation view is never at a star, and a flight arrives only on getting
-  there. Clicking Visit and drifting in arrive the same way. Leaving in
-  simulation mode, however the visit began, returns to open space and closes
-  the list; there is no restoring a previous visit.
-- Free flight automatically activates a loaded star's list page or generated
-  system within 0.02 ly, without flying, reframing or changing movement speed.
+- A flight arrives only on getting there. Clicking Visit and drifting in
+  arrive the same way. Leaving, however the visit began, returns to open
+  space; there is no restoring a previous visit.
+- Free flight automatically activates a loaded star's generated system
+  within 0.02 ly, without flying, reframing or changing movement speed.
   Frame changes preserve the camera eye despite f32 quaternion rounding.
 - Bodies are drawn (`scene::body_range`) and render scale tightens only while
   `arrived`, which follows physical proximity, not zoom/range. The same
@@ -77,11 +72,11 @@ Client paths below are relative to `crates/client/src/` unless prefixed with `cr
   `scene::locate_body` runs after camera placement, using the same
   simulation instant as the eye, including when following at high time
   rates. Render exaggeration, selection and following never affect it;
-   table/constellation layouts have no physical body location.
+   the table layout has no physical body location.
 
 The camera's neighbourhood field follows the complete active system record,
 including physical revisions with the same system ID. It is rebuilt when those
-facts change, not just on page/list changes, such as a backend snapshot.
+facts change, not just when the visit changes.
 Generated planets never change after generation. Model gas references, optical
 proxies and even known solid phases never grant landing permission.
 
@@ -132,15 +127,15 @@ proxies and even known solid phases never grant landing permission.
   star ID), `Selection::Planet` (stable planet ID, including remote systems),
   `Selection::Craft` (a live craft's ID, see [craft](../simulation/craft.md#in-the-client)),
   `Selection::Barycentre` (a pair of the loaded system, by member ID),
-  `Selection::Galaxy` or `Selection::List` (stable list ID).
+  or `Selection::Galaxy`.
   Selecting one replaces the other; `Navigation::select` keeps following only
   from planet to planet. A second click activates it: a star is visited, a
   planet or craft followed.
-- While a system is loaded (as for planet markers), each star of the page has
+- While a system is loaded (as for planet markers), each of its stars has
   a marker, single stars included, and each pair a small-cross marker at its
   moving centre of mass, the whole system's included
   (`scene::draw::member_markers`). Their labels are the breadcrumb's
-  ("System 2 B", "System 2 AB"). Clicking one selects it (`SelectStar` with
+  ("TS f008000002-2-1 B", "TS f008000002-2-1 AB"). Clicking one selects it (`SelectStar` with
   the member ID, or `SelectBarycentre`); a second click does nothing yet, as
   stars and pairs are not followed. Selecting the whole system rings its
   outermost pair's marker. The table shows only the primary's marker.
@@ -149,8 +144,8 @@ proxies and even known solid phases never grant landing permission.
   (barycentre, star, planet, craft), a marker is hidden while a shown one of
   higher rank is within `MARKER_SPACING` (24 points) of it; of two pairs'
   crosses, the outer pair's stays. Markers of one kind never hide each other.
-  The selection, and so anything followed, is never hidden. The table and
-  constellation views hide nothing, as they exist to show every body. A
+  The selection, and so anything followed, is never hidden. The table hides
+  nothing, as it exists to show every body. A
   hidden marker has no ring, label, hover or click: zoom in, or use the
   breadcrumb or search.
 - A click goes to the shown marker whose centre is nearest the pointer, then
@@ -181,10 +176,8 @@ proxies and even known solid phases never grant landing permission.
   system keeps either selection and stops tracking. Moving or looking stops
   following but not moving with the object
   ([moving with objects](#moving-with-objects)).
-- `navigation/galaxy_nav.rs` picks and visits the selected star (`visit_selected`): a
-  mapped list page (`galaxy_nav::mapped`) opens that page, any other opens its
-  generated system. A new snapshot moves the visit with its star
-  (`navigation::follow_visited_star`).
+- `navigation/galaxy_nav.rs` picks and visits the selected star
+  (`visit_selected`), opening its generated system.
 - Clicks not on a planet pick from loaded, visible points only, and only on
   click, never every frame. Picking traverses `StarCell::query_blocks` with a
   conservative sphere/cone test, then applies magnitude and angular tests only
@@ -197,8 +190,8 @@ proxies and even known solid phases never grant landing permission.
 - Click again or Enter to visit. The bodies drawn are the visited system's
   stars and planets. Search results can be charted for unstreamed visits;
   see [object search](../simulation/search.md#client-requests).
-- Unassigned cell stars use ID-derived `TS` catalogue names and lettered planets,
-  with no name registry or per-star UI entities.
+- Cell stars use ID-derived `TS` catalogue names and lettered planets, with
+  no name registry or per-star UI entities.
 
 ## Camera frames and controls
 
@@ -206,12 +199,13 @@ proxies and even known solid phases never grant landing permission.
   converting positions to f32; do not add interstellar offsets to GPU floats.
 - `Navigation` holds the destination; `CameraRig` flies the displayed pose there.
   Discrete changes set `Navigation::fly`. `Navigation` and orbital positions
-  use the page's plane axes; `scene::page_frame` rotates them into galactic axes,
-  which `CameraPose` and star offsets use.
-- Each page star is a cell star at its own `PageStar::position_ly`. Page changes
-  use the same `Flight` as list jumps, not a page-swap animation.
+  use the system's plane axes; `scene::system_frame` rotates them into
+  galactic axes, which `CameraPose` and star offsets use. A system with no
+  cell star, as in tests, is untilted (`space_simulation::system_tilt`).
+- Each system sits at its star's `StarSystem::position_ly`, light years from
+  home. Visits use the same `Flight` near or far.
 - In free-look/free flight, `Navigation::eye` is the authoritative f64 position
-  in the current page frame. `target` remains for orbiting and flights; never
+  in the visited system's frame. `target` remains for orbiting and flights; never
   reconstruct a close-up eye by cancelling a distant target against range.
   Velocity uses differences of local eyes and ignores rounding residuals on
   frame switches. Right-drag measures the eye's orbit in the speed readout,

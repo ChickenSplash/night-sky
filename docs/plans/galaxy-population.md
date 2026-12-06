@@ -2,7 +2,7 @@
 
 ## Status and goal
 
-**Proposed, 6 December 2026. Nothing here is implemented.** Current behaviour
+**In progress. S1 done 6 December 2026; S2 next.** Current behaviour
 is described in [stars](../simulation/stars.md), [galaxy](../simulation/galaxy.md)
 and [planetary systems](../simulation/planetary-systems.md).
 
@@ -228,6 +228,71 @@ Each step passes `./scripts/check.sh`.
 **Owner checkpoint:** run the game: start, search, visit a system, fly a
 craft between systems, open the inspector.
 
+### Result, 6 December 2026
+
+Branch `s1-remove-overlay`, seven commits: the headless probe, then one per
+step, with steps 3 and 4 together (the list commands and `Universe` shared
+every call site).
+
+- **What changed.** As planned. The server is a health-only shell. Lists,
+  tasks, pages, the demo galaxy, the constellation view, `ns lists`, the
+  Tasks window and the legacy page-star census are gone. A visit is one
+  generated system (`Navigation::arrive`); `page` is gone from every type and
+  signature, and the `page_*` helpers are `system_*`.
+- **Decisions taken on the way.**
+  - Unknown keys: `bodies`, `planetary_system`, `planet_count`,
+    `system_stars` and `system_age_gyr` return `Option`, `None` for an ID that
+    names no star. Nothing panics on a bad ID.
+  - A hand-built `StarSystem` with no cell star (tests only) is untilted
+    (`system_tilt`) and at rest (`system_velocity_kms`), as legacy pages were.
+  - The spectral-class table keeps only its temperature ranges; the census
+    shares went with the census. `mass_for_temperature` stays: `galactic`
+    still uses it as a fallback. S2 removes it.
+  - `designation` lost its separator argument: only the list style used
+    another.
+- **Fixtures.** `space_simulation::fixtures` holds three pinned systems, each
+  chosen by a property and re-found from the stars round home if a pin stops
+  fitting: single `g3c020000008a.2.4` (14 planets, 4.4 ly), multiple
+  `gf008000002.2.1` (2 stars, 10 planets, 14.9 ly) and airless
+  `g3c020000008a.2.0` (11 planets, 13.5 ly). The airless one also needs a Hill
+  sphere of at least 50 radii round its airless planet; the first pin's
+  airless planet sat at 0.005 AU from an M dwarf, where a 400 km orbit is
+  half its Hill radius and craft tests went wrong.
+- **Census before and after: identical.** From the headless probe below:
+  1,064,345 stars in the 175 home cells, 145,751,395 stars in the 157 core
+  cells, and 1,439 planets in the first 2,000 home systems, on `main` and
+  after S1.
+- **Tests.** 488 simulation tests (491 before: overlay and demo tests went
+  with their code), 408 client tests, 15 `ns` CLI tests, all passing, with
+  `cargo fmt` and clippy clean.
+- **Not done.** The owner checkpoint: running the game.
+
+#### Headless probe
+
+`crates/simulation/src/galaxy/stream/probe.rs`, an ignored test that times
+star generation on the loader itself, with no window or GPU:
+
+```sh
+cargo test -p space-simulation --release stream_probe -- --ignored --nocapture
+```
+
+`PROBE_THREADS` sets the loader threads (default 8), `PROBE_CORE=0` skips the
+core load, and `PROBE_SYSTEMS` sets how many home systems are built in full.
+Runs here were limited to 8 CPUs (`taskset -c 0-7`) and `nice -n 19`, because
+Minecraft servers were using the rest of the machine; the shared background
+budget then gives the loader about 6 threads. Treat timings as comparable only
+between runs on the same machine under the same load.
+
+| Measure | `main` | After S1 |
+| --- | --- | --- |
+| `try_point`, warm, one thread | 1,006 ns per star | 1,003 ns per star |
+| Full system (stars, pairs, planets) | 177.8 µs | 175.5 µs |
+| Home load, 1 thread | 2.25 s | 2.19 s |
+| Home load, 8 threads | 1.52 s | 1.46 s |
+| Core load, 1 pc from the black hole, magnitude 6.5 | 28.35 s | 28.41 s |
+
+No change beyond noise, as expected for a stage that changes no body.
+
 ## S2: the track table and mass-first stars
 
 ### The table
@@ -279,6 +344,16 @@ The tier census must stop inverting `luminosity(mass)`.
   through the same code, so `star_points_match_the_full_stars` keeps passing.
 - `try_point` stays allocation-free. A lookup is a few multiplies on a small
   table; it must not dominate the core-load benchmark.
+- **Precompute to a regular grid.** The preparation script resamples the
+  tracks (and the equivalent-evolutionary-point interpolation, for S2b) onto
+  a regular (mass, age) grid, so a runtime lookup is one bilinear
+  interpolation with no search or EEP arithmetic on the hot path.
+- **Rejection rate.** Points rejected for leaving their tier's band are
+  counted, and the rate is shown in the debug window's perf tab, so a
+  badly shaped band shows up as a number rather than as slow streaming.
+- **Measured headlessly.** The probe above is run before and after each S2
+  step, and its figures go in the stage's result. The owner's core-load
+  benchmark remains the gate.
 
 ### Consumers to move
 

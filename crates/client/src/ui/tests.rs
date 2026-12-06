@@ -1,15 +1,14 @@
 use super::canvas::project;
 use super::hud::{MAX_RATE, dragged_magnitude, dragged_rate, dragged_value, rate_text};
 use super::*;
-use crate::format::civil_date;
 use space_simulation::SimulationClock;
 
 #[test]
 fn each_icon_toggles_only_its_own_window() {
-    const GLYPHS: [&str; 4] = ["⚙", "✔", "🔍", "ⓘ"];
+    const GLYPHS: [&str; 3] = ["⚙", "🔍", "ⓘ"];
     let ctx = egui::Context::default();
     let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
-    let frame = |open: &mut [bool; 4], events| {
+    let frame = |open: &mut [bool; 3], events| {
         ctx.run(
             egui::RawInput {
                 screen_rect: Some(rect),
@@ -17,22 +16,21 @@ fn each_icon_toggles_only_its_own_window() {
                 ..default()
             },
             |ctx| {
-                let [debug, tasks, browser, inspector] = open;
+                let [debug, browser, inspector] = open;
                 icons(
                     ctx,
                     rect,
                     [
                         (GLYPHS[0], "Debug console", "debug", debug),
-                        (GLYPHS[1], "Tasks", "tasks", tasks),
-                        (GLYPHS[2], "Object browser", "browser", browser),
-                        (GLYPHS[3], "Object Inspector", "inspector", inspector),
+                        (GLYPHS[1], "Object browser", "browser", browser),
+                        (GLYPHS[2], "Object Inspector", "inspector", inspector),
                     ],
                 );
             },
         )
     };
     for (index, glyph) in GLYPHS.into_iter().enumerate() {
-        let mut open = [false; 4];
+        let mut open = [false; 3];
         frame(&mut open, vec![]);
         let output = frame(&mut open, vec![]);
         let pos = output
@@ -59,7 +57,7 @@ fn each_icon_toggles_only_its_own_window() {
             );
             frame(&mut open, vec![button(false)]);
         }
-        let expected: [bool; 4] = std::array::from_fn(|i| i == index);
+        let expected: [bool; 3] = std::array::from_fn(|i| i == index);
         assert_eq!(open, expected, "{glyph}");
         assert!(pointer_captured(&ctx));
     }
@@ -99,10 +97,7 @@ fn travel_directions_project_through_the_camera_perspective() {
 }
 
 #[test]
-fn civil_dates_and_rates() {
-    // 2026-10-08T00:00:00Z
-    assert_eq!(civil_date(1_791_417_600_000), (8, "Oct", 2026));
-    assert_eq!(civil_date(0), (1, "Jan", 1970));
+fn rates() {
     assert_eq!(rate_text(1.0), "1.00 seconds/s");
     assert_eq!(rate_text(60.0), "1.00 minutes/s");
     assert_eq!(rate_text(3600.0), "1.00 hours/s");
@@ -461,7 +456,6 @@ fn text_huds_share_edge_padding_and_bottom_baseline() {
         let mut magnitude_drag = None;
         let mut commands = Vec::new();
         let nav = Navigation::default();
-        let galaxy = space_simulation::demo_galaxy();
         let mut inspector = crate::ui::inspector::Cache::default();
         let mut output = egui::FullOutput::default();
         for frame in 0..3 {
@@ -476,7 +470,6 @@ fn text_huds_share_edge_padding_and_bottom_baseline() {
                         ctx,
                         rect,
                         &nav,
-                        &galaxy,
                         &crate::stars::stream::Starfield::default(),
                         &mut inspector,
                         crate::craft::Now::none(),
@@ -527,7 +520,7 @@ fn text_huds_share_edge_padding_and_bottom_baseline() {
 #[test]
 fn floating_inspector_stays_compact_after_selection_changes_and_wraps_in_a_narrow_viewport() {
     let ctx = egui::Context::default();
-    let galaxy = space_simulation::demo_galaxy();
+    let system = space_simulation::fixtures::multiple();
     let mut nav = Navigation::default();
     let mut inspector = crate::ui::inspector::Cache::default();
     let mut commands = Vec::new();
@@ -541,7 +534,7 @@ fn floating_inspector_stays_compact_after_selection_changes_and_wraps_in_a_narro
     .enumerate()
     {
         if stage == 1 {
-            nav.select(Some(crate::Selection::planet(&galaxy.systems[1], 0)));
+            nav.select(Some(crate::Selection::planet(&system, 0)));
         }
         let rect = egui::Rect::from_min_max(egui::pos2(320.0, 0.0), size.to_pos2());
         for _ in 0..4 {
@@ -555,7 +548,6 @@ fn floating_inspector_stays_compact_after_selection_changes_and_wraps_in_a_narro
                         ctx,
                         rect,
                         &nav,
-                        &galaxy,
                         &crate::stars::stream::Starfield::default(),
                         &mut inspector,
                         crate::craft::Now::none(),
@@ -622,9 +614,14 @@ fn floating_inspector_stays_compact_after_selection_changes_and_wraps_in_a_narro
 #[test]
 fn floating_inspector_bounds_basic_facts_with_scrolling() {
     let ctx = egui::Context::default();
-    let galaxy = space_simulation::demo_galaxy();
+    let system = space_simulation::fixtures::multiple();
     let mut nav = Navigation::default();
-    nav.select(Some(crate::Selection::planet(&galaxy.systems[1], 0)));
+    let position = space_simulation::galaxy::cells::Sky::default()
+        .star(&system.id)
+        .unwrap()
+        .position_pc;
+    nav.charted.insert(system.id.clone(), position);
+    nav.select(Some(crate::Selection::planet(&system, 0)));
     let mut inspector = crate::ui::inspector::Cache::default();
     let mut commands = Vec::new();
     let viewport = egui::Rect::from_min_max(egui::pos2(320.0, 0.0), egui::pos2(1000.0, 200.0));
@@ -643,7 +640,6 @@ fn floating_inspector_bounds_basic_facts_with_scrolling() {
                     ctx,
                     viewport,
                     &nav,
-                    &galaxy,
                     &crate::stars::stream::Starfield::default(),
                     &mut inspector,
                     crate::craft::Now::none(),
@@ -695,7 +691,6 @@ fn floating_inspector_bounds_basic_facts_with_scrolling() {
                     ctx,
                     viewport,
                     &nav,
-                    &galaxy,
                     &crate::stars::stream::Starfield::default(),
                     &mut inspector,
                     crate::craft::Now::none(),
@@ -763,25 +758,21 @@ fn camera_drag_crossing_time_text_stays_with_the_scene() {
 
 #[test]
 fn star_and_barycentre_markers_show_the_selection() {
-    use crate::{Selection, Visit, scene::Marked};
-    let galaxy = space_simulation::demo_galaxy();
-    let system = &galaxy.systems[0];
-    let page = system.pages()[1];
+    use crate::{Selection, scene::Marked};
+    let system = &space_simulation::fixtures::multiple();
     let mut nav = Navigation {
-        visit: Some(Visit::List(0)),
-        page,
+        visit: Some(Box::new(system.clone())),
         arrived: true,
         ..Navigation::default()
     };
-    let root = system.barycentres_on(page).last().unwrap().id.clone();
-    let star = system.stars_on(page).last().unwrap().id.clone();
+    let root = system.barycentres.iter().last().unwrap().id.clone();
+    let star = system.stars.iter().last().unwrap().id.clone();
     let pick = |id: String| crate::navigation::galaxy_nav::PickedStar {
         id,
         position_ly: bevy::math::DVec3::ZERO,
     };
-    let selected = |nav: &Navigation, object: Marked| {
-        super::canvas::selected(nav, &galaxy, nav.system(&galaxy), &object)
-    };
+    let selected =
+        |nav: &Navigation, object: Marked| super::canvas::selected(nav, nav.system(), &object);
 
     nav.select(Some(Selection::Star(pick(star.clone()))));
     assert!(selected(&nav, Marked::Star(star.clone())));
@@ -792,7 +783,7 @@ fn star_and_barycentre_markers_show_the_selection() {
     assert!(!selected(&nav, Marked::Star(star.clone())));
 
     // Selecting the system as a whole is selecting its outermost pair.
-    let whole = crate::navigation::objects::star_id(system, page);
+    let whole = system.id.clone();
     nav.select(Some(Selection::Star(pick(whole))));
     assert!(selected(&nav, Marked::Barycentre(root)));
     assert!(!selected(&nav, Marked::Star(star)));
@@ -877,12 +868,10 @@ fn the_selection_is_never_hidden_and_tables_hide_nothing() {
     // A selected (or followed) planet stays, and still hides the craft.
     assert_eq!(shown(&markers, &[false, true, false]), [true, true, false]);
     assert_eq!(shown(&markers, &[false, false, true]), [true, false, true]);
-    for mode in [PresentationMode::Table, PresentationMode::Constellation] {
-        assert_eq!(
-            super::canvas::shown(&markers, &[false; 3], mode, 1.0),
-            [true; 3]
-        );
-    }
+    assert_eq!(
+        super::canvas::shown(&markers, &[false; 3], PresentationMode::Table, 1.0),
+        [true; 3]
+    );
 }
 
 #[test]

@@ -1,7 +1,7 @@
 use super::*;
 
 fn record() -> LayeredPlanet {
-    space_simulation::demo_galaxy().systems[0].planets[0]
+    space_simulation::fixtures::single().planets[0]
         .initial_result
         .as_ref()
         .unwrap()
@@ -64,13 +64,12 @@ fn selection_and_model_changes_reset_layer_selection_but_not_open_state() {
 
 #[test]
 fn active_inspector_record_is_the_planets_record() {
-    let galaxy = space_simulation::demo_galaxy();
-    let planet = &galaxy.systems[0].planets[0];
+    let system = space_simulation::fixtures::single();
+    let planet = &system.planets[0];
     let info = super::super::describe(
         &ObjectRef::Planet {
             id: planet.id.clone(),
         },
-        &galaxy,
         None,
         Now::none(),
     );

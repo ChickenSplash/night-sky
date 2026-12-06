@@ -83,18 +83,16 @@ fn requests_are_kept_by_id_refused_and_cancelled() {
 #[test]
 fn live_craft_are_found_by_kind_name_and_among_generated_objects() {
     use crate::craft::{Fleet, Launch, live_objects};
-    let galaxy = space_simulation::demo_galaxy();
-    let system = galaxy.systems[0].clone();
-    let page = system.first_page();
-    let planet = system.on_page(page).next().unwrap().id.clone();
+    let system = space_simulation::fixtures::airless();
+    let planet = system.planets.first().unwrap().id.clone();
     let mut fleet = Fleet::default();
     let ship = fleet
-        .spawn(system, page, &planet, 400_000.0, Launch::Circular, 0.0)
+        .spawn(system, &planet, 400_000.0, Launch::Circular, 0.0)
         .unwrap();
     let home = space_simulation::galaxy::GalaxyModel::milky_way().home_pc;
     fleet.get_mut(&ship).unwrap().origin_pc = home;
     let hub = Hub::new();
-    let live = live_objects(&fleet, &galaxy, 0.0);
+    let live = live_objects(&fleet, 0.0);
     let search = |text: &str| {
         let query = Query::parse(text).unwrap();
         let id = hub

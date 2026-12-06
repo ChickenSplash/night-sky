@@ -14,7 +14,7 @@ pub(super) use split::Split;
 use view::Sight;
 
 use crate::{
-    Navigation, Universe,
+    Navigation,
     render::Photometry,
     render::debug::RenderDebug,
     render::sky::radiance_gain,
@@ -102,17 +102,12 @@ fn sync(
     (mut precise, mut split): (ResMut<Precise>, ResMut<Split>),
     mut frame: ResMut<StarFrame>,
     uploads: Res<StarUploads>,
-    view: (
-        Res<Universe>,
-        Res<Navigation>,
-        Res<RenderDebug>,
-        Res<crate::Clock>,
-    ),
+    view: (Res<Navigation>, Res<RenderDebug>, Res<crate::Clock>),
     pose: Res<CameraPose>,
     rig: Res<CameraRig>,
     camera: Query<(&GlobalTransform, &Camera), With<SpaceCamera>>,
 ) {
-    let (universe, nav, debug, clock) = view;
+    let (nav, debug, clock) = view;
     let sync_start = bevy::platform::time::Instant::now();
     metrics.split_latest = Default::default();
     let (render_extract_ms, render_prepare_ms) = uploads.render_timings();
@@ -153,9 +148,9 @@ fn sync(
     frame.points = debug.point_stars;
     // Within its body range the visited star is drawn as a body, so the batches
     // hide its point, and it has no sprite. Other stars there are unaffected.
-    let visited = nav.system(&universe.0).and_then(|system| {
-        crate::scene::body_range(&nav, system, &pose)?;
-        Some(system.page_star(pose.page)?.id.as_str())
+    let visited = nav.system().and_then(|system| {
+        crate::scene::body_range(&nav, system)?;
+        Some(system.id.as_str())
     });
     let body = visited.and_then(space_simulation::galaxy::cells::parse_cell_star);
     let origin = rig.galactic_ly(&pose) * (space_simulation::LY_METRES / PC_METRES);

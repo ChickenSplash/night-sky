@@ -1,13 +1,12 @@
 use super::*;
-use crate::star::{formation, galactic_formation};
-use crate::system::{page_capacity, star_id};
+use crate::star::{galactic, galactic_formation};
 use std::collections::BTreeMap;
 
 #[test]
 fn formation_starts_with_validated_fallback_and_projects_its_geometry() {
     for seed in 0..8 {
         let key = format!("formation-initial-result:{seed}");
-        let (formed, _, _) = census(&key);
+        let (formed, _, _) = galactic(&key, Component::ThinDisc);
         let birth = Birth {
             component: Component::ThinDisc,
             age_gyr: 4.5,
@@ -34,35 +33,36 @@ fn formation_starts_with_validated_fallback_and_projects_its_geometry() {
 
 #[test]
 fn systems_are_keyed_by_star() {
-    let star = star_id("list", 3);
-    assert_eq!(star, "list:page-3");
-    assert_eq!(
-        planetary_system(&star).len() as u32,
-        page_capacity("list", 3)
-    );
-    assert_eq!(crate::star(&star).id, star);
-    assert_ne!(
-        planetary_system("elsewhere")[0].orbit,
-        planetary_system(&star)[0].orbit
-    );
+    let star = crate::fixtures::single().id;
+    let other = crate::fixtures::multiple().id;
+    let planets = planetary_system(&star).unwrap();
+    assert_eq!(Some(planets.len() as u32), planet_count(&star));
+    assert_eq!(crate::galaxy::cells::cell_star(&star).unwrap().1.id, star);
+    assert_ne!(planetary_system(&other).unwrap()[0].orbit, planets[0].orbit);
+    assert!(planetary_system("not a star").is_none());
+}
+
+/// A thin-disc sample star, the population most systems near home belong to.
+fn sample(index: u32) -> String {
+    format!("ThinDisc:{index}")
 }
 
 fn systems() -> impl Iterator<Item = Vec<Body>> {
-    (0..400).map(|page| planetary_system(&star_id("list", page)))
+    (0..400).map(|index| galactic_planetary_system(&sample(index), Component::ThinDisc))
 }
 
-/// Each host's planets on the first 400 legacy pages: the page, the
+/// Each host's planets in the first 400 sample systems: the sample, the
 /// host's mass, whether it is the primary, and its planets.
 fn hosted() -> impl Iterator<Item = (u32, f64, bool, Vec<Body>)> {
-    (0..400).flat_map(|page| {
-        let bodies = bodies(&star_id("list", page));
+    (0..400).flat_map(|index| {
+        let bodies = galactic_bodies(&sample(index), Component::ThinDisc);
         let primary = bodies.stars[0].id.as_str();
         bodies
             .by_host()
             .into_iter()
             .map(|(host, planets)| {
                 (
-                    page,
+                    index,
                     bodies.mass(host),
                     host == primary,
                     planets.into_iter().cloned().collect(),
@@ -76,8 +76,8 @@ fn hosted() -> impl Iterator<Item = (u32, f64, bool, Vec<Body>)> {
 fn planet_counts_follow_the_disc_from_none_to_the_cap() {
     let mut single = Vec::new();
     let mut most = 0;
-    for page in 0..400 {
-        let bodies = bodies(&star_id("list", page));
+    for index in 0..400 {
+        let bodies = galactic_bodies(&sample(index), Component::ThinDisc);
         let count = bodies.planets.len() as u32;
         if bodies.stars.len() == 1 {
             single.push(count);
@@ -120,39 +120,6 @@ fn neighbours_are_hill_stable_and_never_cross() {
                 outer.mass_earth,
                 star
             ));
-        }
-    }
-}
-
-#[test]
-fn pages_stay_within_the_planetary_system_limit() {
-    for list in ["list", "demo-flight", "demo-research"] {
-        for page in 0..1_000 {
-            let star = star_id(list, page);
-            let formed = formation(&star);
-            let generated = bodies(&star);
-            assert_eq!(generated.planets.len(), page_capacity(list, page) as usize);
-            for (host, planets) in generated.by_host() {
-                for body in &planets {
-                    let apoapsis = body.orbit.semi_major_au * (1.0 + body.orbit.eccentricity);
-                    assert!(
-                        apoapsis <= MAX_SYSTEM_APOAPSIS_AU,
-                        "{list} page {page}: {apoapsis} AU"
-                    );
-                    if host == generated.stars[0].id {
-                        assert!(body.orbit.semi_major_au >= formed.inner_au);
-                    }
-                }
-                for pair in planets.windows(2) {
-                    assert!(stable(
-                        pair[0],
-                        pair[1].orbit.semi_major_au,
-                        pair[1].orbit.eccentricity,
-                        pair[1].mass_earth,
-                        generated.mass(host)
-                    ));
-                }
-            }
         }
     }
 }
@@ -228,11 +195,11 @@ fn resonant_pairs_have_exact_periods_and_protected_conjunctions() {
 
 #[test]
 fn formation_water_follows_the_proposed_snow_line_not_relocated_orbit() {
-    for (page, _, primary, bodies) in hosted() {
+    for (index, _, primary, bodies) in hosted() {
         if !primary {
             continue;
         }
-        let formed = formation(&star_id("list", page));
+        let formed = galactic_formation(&sample(index), Component::ThinDisc);
         // A merger carries its partner's water from wherever that formed.
         for body in bodies.iter().filter(|b| b.mergers == 0) {
             use crate::system::composition::Material;

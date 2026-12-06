@@ -126,7 +126,7 @@ shared physical constants in `units.rs`; these are standard
 Keplerian two-body relations, subject to the fixed-orbit assumptions above.
 
 - Orbital positions use the system's plane axes. The client's
-  `scene::page_frame` rotates them into galactic axes for camera and rendering
+  `scene::system_frame` rotates them into galactic axes for camera and rendering
   work; see [navigation](../client/navigation.md#camera-frames-and-controls).
 
 This is not an N-body simulation. Collisions, relativistic effects and physical

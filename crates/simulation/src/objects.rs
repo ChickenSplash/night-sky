@@ -6,9 +6,6 @@ use serde::{Deserialize, Serialize};
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ObjectRef {
     Galaxy,
-    List {
-        id: String,
-    },
     /// By its system's key, a star system as a whole: its star, or a multiple
     /// system's outermost barycentre. By a member ID (`key#B`), one star of a
     /// multiple system.
